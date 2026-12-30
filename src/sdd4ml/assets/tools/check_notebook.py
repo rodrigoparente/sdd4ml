@@ -32,9 +32,9 @@ _HOOKS_DIR = str(Path(__file__).resolve().parents[1] / "hooks")
 if _HOOKS_DIR not in sys.path:
     sys.path.insert(0, _HOOKS_DIR)
 from ast_checks import call_name, collect_ast_warnings  # noqa: E402
-from common import _detect_root, _join_streams, run_project_tool, run_ruff  # noqa: E402
+from common import detect_root, join_streams, run_project_tool, run_ruff  # noqa: E402
 
-ROOT = _detect_root({})
+ROOT = detect_root()
 
 PIP_NAME = {
     "sklearn": "scikit-learn",
@@ -56,16 +56,8 @@ PIP_NAME = {
 PROVIDED = {"IPython", "src"}
 BARE_DIRS = {"models", "data", "docs/figures"}
 LOG_CALLS = {"print", "warn", "debug", "info", "warning", "error"}
-REL_PATH_PREFIXES = (
-    "models/",
-    "data/",
-    "docs/figures/",
-    "./models/",
-    "./data/",
-    "./docs/figures/",
-    "../models/",
-    "../data/",
-    "../docs/figures/",
+REL_PATH_PREFIXES = tuple(
+    f"{prefix}{directory}/" for prefix in ("", "./", "../") for directory in sorted(BARE_DIRS)
 )
 CELL_SPLIT_RE = re.compile(r"^#\s*%%", flags=re.M)
 PIP_INSTALL_RE = re.compile(r"^\s*#(?:\s*#)?\s*[%!]pip install\b(.*)")
@@ -246,23 +238,15 @@ def install_cell_problems(
     external_roots: list[str],
 ) -> tuple[list[str], list[str]]:
     """Return `(errors, warnings)` for cell-1 `# # %pip install -q ...` checks."""
-    if any(LIVE_PIP_RE.match(ln) for ln in raw_lines_before_first_cell):
-        return (
-            [
-                "Use double-hash `# # %pip install -q <packages>` in the first code cell so Jupytext keeps it "
-                "commented inside `.ipynb` (single `#` runs live on every execution)."
-            ],
-            [],
-        )
-    for kind, lines in cells:
-        if kind == "code" and any(LIVE_PIP_RE.match(ln) for ln in lines):
-            return (
-                [
-                    "Use double-hash `# # %pip install -q <packages>` in the first code cell so Jupytext keeps it "
-                    "commented inside `.ipynb` (single `#` runs live on every execution)."
-                ],
-                [],
-            )
+    live_pip_error = (
+        "Use double-hash `# # %pip install -q <packages>` in the first code cell so Jupytext keeps it "
+        "commented inside `.ipynb` (single `#` runs live on every execution)."
+    )
+    has_live_pip = any(LIVE_PIP_RE.match(ln) for ln in raw_lines_before_first_cell) or any(
+        kind == "code" and any(LIVE_PIP_RE.match(ln) for ln in lines) for kind, lines in cells
+    )
+    if has_live_pip:
+        return ([live_pip_error], [])
     first_code = next((lines for kind, lines in cells if kind == "code"), None)
     if first_code is None or not external_roots:
         return ([], [])
@@ -433,7 +417,7 @@ def _sync_ipynb(nb_path: Path, root: Path) -> list[str]:
     if sync_res is None:
         return ["jupytext is not installed or not found (run `uv sync`)."]
     if sync_res.returncode != 0:
-        err = _join_streams(sync_res.stdout, sync_res.stderr)
+        err = join_streams(sync_res.stdout, sync_res.stderr)
         return [f"jupytext --sync failed:\n{err}"]
     if not expected_ipynb.exists():
         return [

@@ -32,6 +32,7 @@ def test_init_claude_single_harness_layout(tmp_path: Path) -> None:
     claude_txt = (proj / "CLAUDE.md").read_text(encoding="utf-8")
     assert scaffold.MANAGED_START in claude_txt
     assert scaffold.MANAGED_END in claude_txt
+    assert "Managed by sdd4ml" in claude_txt
     assert ".claude/skills/<name>/SKILL.md" in claude_txt
     assert ".agents/" not in claude_txt
     assert "AGENTS.md" not in claude_txt
@@ -63,6 +64,9 @@ def test_init_claude_single_harness_layout(tmp_path: Path) -> None:
             for handler in group["hooks"]:
                 assert ".claude/hooks/" in handler["command"]
                 assert ".agents/" not in handler["command"]
+    assert settings["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] >= 10
+    assert settings["hooks"]["SessionStart"][0]["hooks"][0]["timeout"] >= 15
+    assert settings["hooks"]["PostToolUse"][0]["hooks"][0]["timeout"] >= 90
 
     for name in scaffold.CORE_HOOKS:
         assert (proj / ".claude" / "hooks" / name).is_file()
@@ -96,6 +100,7 @@ def test_init_agy_single_harness_layout(tmp_path: Path) -> None:
     assert not (proj / ".agents" / "tests").exists()
 
     agents_txt = (proj / "AGENTS.md").read_text(encoding="utf-8")
+    assert "Managed by sdd4ml" in agents_txt
     assert ".agents/skills/<name>/SKILL.md" in agents_txt
     assert ".claude/" not in agents_txt
     assert "CLAUDE.md" not in agents_txt
@@ -122,6 +127,9 @@ def test_init_agy_single_harness_layout(tmp_path: Path) -> None:
     for handler in cfg["SessionStart"]:
         rel = handler["command"].split()[1]
         assert (proj / ".agents" / rel).is_file()
+    assert cfg["PreToolUse"][0]["hooks"][0]["timeout"] >= 10
+    assert cfg["SessionStart"][0]["timeout"] >= 15
+    assert cfg["PostToolUse"][0]["hooks"][0]["timeout"] >= 90
 
     for name in scaffold.CORE_SKILLS:
         assert (proj / ".agents" / "skills" / name / "SKILL.md").is_file()

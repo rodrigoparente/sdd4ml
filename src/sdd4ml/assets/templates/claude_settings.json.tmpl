@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "timeout": 5,
+            "timeout": 15,
             "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/pre_tool.py\""
           }
         ]
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "timeout": 90,
+            "timeout": 120,
             "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/post_edit.py\""
           }
         ]
@@ -40,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "timeout": 5,
+            "timeout": 20,
             "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/session_start.py\""
           }
         ]

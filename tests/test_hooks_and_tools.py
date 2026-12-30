@@ -153,6 +153,15 @@ def test_parse_spec_status() -> None:
     assert common.parse_spec_status("# No status\n## Goal") is None
 
 
+def test_common_public_root_and_stream_helpers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    assert common.detect_root({"cwd": str(tmp_path)}) == tmp_path.resolve()
+    assert isinstance(common.detect_root(), Path)
+    assert common.join_streams("a", "", "  ", "b\n") == "a\nb"
+
+
 # --- check_notebook.py ---
 def test_check_notebook_pep701_multiline_fstring() -> None:
     src = (
@@ -236,6 +245,17 @@ def test_check_notebook_missing_installs_scoped_to_cell_one_no_dup() -> None:
     _, warnings = check_notebook.problems_in(src, path="/tmp/nb.py", root=REPO_ROOT)
     pip_warns = [w for w in warnings if "nonexistent_pkg_xyz" in w]
     assert len(pip_warns) == 1
+
+
+def test_check_notebook_catches_live_pip_in_preamble_and_code_cell() -> None:
+    preamble_src = "# %pip install pandas\n# %% [markdown]\n# # Demo\n"
+    errors_pre, _ = check_notebook.problems_in(preamble_src, path="/tmp/nb.py", root=REPO_ROOT)
+    assert len(errors_pre) == 1
+    assert "double-hash" in errors_pre[0]
+
+    code_src = "# %% [markdown]\n# # Demo\n# %%\n# %pip install pandas\n"
+    errors_code, _ = check_notebook.problems_in(code_src, path="/tmp/nb.py", root=REPO_ROOT)
+    assert errors_code == errors_pre
 
 
 def test_check_notebook_cli_help() -> None:
@@ -657,6 +677,32 @@ def test_ast_checks_cli(tmp_path: Path) -> None:
     )
     assert res_missing.returncode == 1
     assert "Path not found" in res_missing.stderr
+
+    nb_file = tmp_path / "notebooks" / "py" / "01-eda.py"
+    nb_file.parent.mkdir(parents=True)
+    nb_file.write_text(
+        "from datetime import datetime\nx = datetime.now()\ndf.merge(b, on='id')\n",
+        encoding="utf-8",
+    )
+    res_nb = subprocess.run(
+        [sys.executable, script, str(nb_file)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_nb.returncode == 0
+    assert "datetime.now()" not in res_nb.stdout
+    assert "validate=" in res_nb.stdout
+
+    res_nb_forced = subprocess.run(
+        [sys.executable, script, "--src-checks", str(nb_file)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_nb_forced.returncode == 0
+    assert "datetime.now()" in res_nb_forced.stdout
+    assert "validate=" in res_nb_forced.stdout
 
 
 # --- Antigravity (agy) hook format ---

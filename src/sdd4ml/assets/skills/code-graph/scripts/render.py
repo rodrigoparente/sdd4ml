@@ -45,32 +45,6 @@ def _esc(text: str) -> str:
     )
 
 
-def _signature(sym: Symbol) -> str:
-    star = {"vararg": "*", "kwarg": "**"}
-    parts: list[str] = []
-    seen_posonly = False
-    seen_kwonly_sep = False
-    for p in sym.params:
-        if p.kind == "posonly":
-            seen_posonly = True
-        elif seen_posonly:
-            parts.append("/")
-            seen_posonly = False
-        if p.kind == "kwonly" and not seen_kwonly_sep:
-            if not any(prev == "*" or prev.startswith("*") for prev in parts):
-                parts.append("*")
-            seen_kwonly_sep = True
-        parts.append(
-            star.get(p.kind, "")
-            + p.name
-            + (f": {p.annotation}" if p.annotation else "")
-            + (f" = {p.default}" if p.default else "")
-        )
-    if seen_posonly:
-        parts.append("/")
-    return f"({', '.join(parts)})" + (f" -> {sym.returns}" if sym.returns else "")
-
-
 _KIND_RANK = {"dag": 0, "notebook": 1, "api": 2, "cli": 2, "script": 3}
 
 

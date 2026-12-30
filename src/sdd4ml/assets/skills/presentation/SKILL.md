@@ -34,7 +34,7 @@ Build `docs/presentations/<name>.pptx` via `scripts/deck.py` in `auto` (you draf
    soffice --headless --convert-to pdf --outdir "$OUT" docs/presentations/<name>.pptx
    pdftoppm -png -r 60 "$OUT/<name>.pdf" "$OUT/slide"
    ```
-   Inspect every slide for cut-off text, overlaps, and crowding (if LibreOffice isn't installed, say so and review the JSON carefully). Remove `"$OUT"` (`rm -rf "$OUT"`, permitted for `mktemp -d` temp preview dirs) when done, share `docs/presentations/<name>.pptx`, and iterate on requested edits until approved.
+   Inspect every slide for cut-off text, overlaps, and crowding (if LibreOffice isn't installed, say so and review the JSON carefully). Remove `"$OUT"` (`rm -f "$OUT"/*.pdf "$OUT"/slide*.png && rmdir "$OUT"`) when done, share `docs/presentations/<name>.pptx`, and iterate on requested edits until approved.
 
 ## Handoff
 

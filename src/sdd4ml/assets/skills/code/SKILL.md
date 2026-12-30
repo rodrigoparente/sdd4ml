@@ -14,7 +14,7 @@ Implement or fix code for `specs/<NN-name>.md` cleanly, reproducibly, and strict
 1. **Check the gate & load context.**
    - New work needs an `approved` spec (apply a just-given approval per `{{INSTRUCTIONS_FILE}}` first).
    - Read `specs/context.md` (if present), the spec, target files and callers (suggest `/code-graph` if multi-module flow is unclear), and prior outputs (`nb_summary.py`, `data/` logs).
-   - Consult `{{AGENT_DIR}}/playbook/README.md` for whichever cards apply (typically 1–3; skip irrelevant ones).
+   - Consult applicable `ml-playbook` cards (`{{AGENT_DIR}}/playbook/README.md`).
    - If the spec touches a notebook, read `references/notebooks.md`.
    - Map `Approach` step → files to touch → `## Checks` item(s) in 3–8 short lines in chat before editing.
 

@@ -7,7 +7,7 @@ argument-hint: "[NN-name]"
 
 # Report
 
-Write a focused, decision-first memo from verified outputs in `docs/reports/<NN-name>.md` as an optional add-on before closeout whenever a run warrants a written readout. Never report unrun code, uninspected figures, or numbers from memory.
+Write a focused, decision-first memo from verified outputs in `docs/reports/<NN-name>.md` as an optional add-on before closeout whenever a run drives a decision, rollout gate, or stakeholder readout (skip for bug fixes, refactors, or intermediate EDA). Never report unrun code, uninspected figures, or numbers from memory.
 
 ## Process
 
@@ -16,7 +16,7 @@ Write a focused, decision-first memo from verified outputs in `docs/reports/<NN-
    - **`src/` modules, scripts, or apps:** run `uv run --no-sync pytest` (if `tests/` exists) and inspect user-shared outputs and `data/` logs.
    - **Visual figure inspection (mandatory):** visually inspect every saved `docs/figures/<NN-name>_*.png` referenced or produced by the run before interpreting it.
    - Consult `{{AGENT_DIR}}/playbook/README.md` for whichever cards apply (e.g., `05` for evaluation/triage, `01`/`06` for framing or experiments, `07`–`09` for rollout/delivery).
-   - **Human-first check:** if the user hasn't shared observations yet, ask one brief question (*"What stood out, surprised you, or felt off when you ran it?"*) and stop before drafting.
+   - **Human-first check:** if the user went straight to `/report` without sharing observations yet (skip if they already discussed findings in this thread, e.g., during triage, or asked to draft right away), ask one brief question (*"What stood out, surprised you, or felt off when you ran it?"*) and stop before drafting.
 
 2. **Draft `docs/reports/<NN-name>.md`** from `assets/report-template.md` (~1–2 pages, no padding; adapt or omit sections to fit the work):
    - Lead with a clear verdict (`Deploy`, `Shadow / Parallel`, `Iterate`, `Do Not Deploy`, or `Shipped`) in `## TL;DR`.

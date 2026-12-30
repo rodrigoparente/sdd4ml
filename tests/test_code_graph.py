@@ -15,12 +15,12 @@ from adapters.airflow import AirflowAdapter  # noqa: E402
 from adapters.airflow_link import _binop_strings  # noqa: E402
 from adapters.script import ScriptAdapter  # noqa: E402
 from cli import build_parser, run_pipeline  # noqa: E402
-from core.model import DiscoveredFile, Param, ProjectGraph, Symbol  # noqa: E402
+from core.model import DiscoveredFile, ProjectGraph  # noqa: E402
 from core.resolve import build_context, resolve_callee  # noqa: E402
 from parsing.discover import discover_files, is_blocked  # noqa: E402
 from parsing.parse import parse_file  # noqa: E402
 from parsing.parse_nb import _strip_magics  # noqa: E402
-from render import _signature, render_markdown  # noqa: E402
+from render import render_markdown  # noqa: E402
 
 
 def test_discover_shortest_rel_path_and_jupytext_no_space(tmp_path: Path) -> None:
@@ -130,27 +130,6 @@ def test_script_adapter_handles_raise_system_exit(tmp_path: Path) -> None:
     flows = ScriptAdapter().extract(pf, ctx)
     assert len(flows) == 1
     assert flows[0].nodes[0].badge == "__main__"
-
-
-def test_signature_renders_posonly_and_kwonly_separators() -> None:
-    sym = Symbol(
-        id="x:1:f",
-        name="f",
-        qualname="f",
-        file="x.py",
-        line=1,
-        end_line=2,
-        is_method=False,
-        class_name="",
-        params=[
-            Param("a", "int", "", "posonly"),
-            Param("b", "str", "", "positional"),
-            Param("c", "bool", "False", "kwonly"),
-        ],
-        returns="None",
-        docstring="",
-    )
-    assert _signature(sym) == "(a: int, /, b: str, *, c: bool = False) -> None"
 
 
 def test_end_to_end_pipeline_and_no_notebooks(tmp_path: Path) -> None:

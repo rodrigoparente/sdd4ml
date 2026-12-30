@@ -1,3 +1,4 @@
+<!-- Managed by sdd4ml: do not edit this block or {{AGENT_DIR}}/ locally. Add project-specific instructions outside the SDD4ML markers; make framework changes upstream in sdd4ml and refresh with `sdd4ml update`. -->
 # Data Science & ML Engineering Guidelines
 
 ## Workflow
@@ -28,7 +29,7 @@ Execution loop: **`[Brainstorm]` → Spec → Code ↔ Run → Closeout** (stage
   - **Bug fix (code disagrees with the spec):** spec is already true, code is wrong — no spec edit needed; fix via `code`.
 - **Project overview (`specs/context.md`).** 1–2 page **evergreen** overview (`Summary`, `Goal`, `Data`, `Architecture`, `Glossary`, `Key Decisions`, `Work So Far`) created from `{{AGENT_DIR}}/skills/spec/assets/context-template.md` at the first spec closeout and rewritten in place on later closeouts (never append raw history); create earlier only if the user explicitly asks (e.g., brownfield repo).
 - **Run check & triage (inside `Code ↔ Run`).** When inspecting an executed run in chat (before deciding whether to iterate, report, or close out), inspect fresh outputs (`nb_summary.py` + visually inspect every saved `docs/figures/<NN-name>_*.png` for notebooks; `pytest`, shared outputs, and `data/` logs for `src/`), consult `05-evaluation-triage.md` (and `{{AGENT_DIR}}/skills/brainstorm/references/challenge.md` *"When something is broken"* on errors), report findings honestly, and recommend the next move (`code` fix, `spec` revision, `brainstorm` pivot, `report`, or closeout).
-- **Closeout (single path for all specs).** When confirmed finished, set `Status: done` in `specs/<NN-name>.md`, then create `specs/context.md` (from `{{AGENT_DIR}}/skills/spec/assets/context-template.md`) if absent or refresh it in place—adding the `Work So Far` row and updating verified evergreen facts (`Goal`, `Data`, `Architecture`, `Glossary`, `Key Decisions`). (`report` is an optional add-on before closeout whenever a written decision memo is wanted.)
+- **Closeout (single path for all specs).** When confirmed finished, set `Status: done` in `specs/<NN-name>.md`, then create `specs/context.md` (from `{{AGENT_DIR}}/skills/spec/assets/context-template.md`) if absent or refresh it in place—adding the `Work So Far` row and updating verified evergreen facts (`Goal`, `Data`, `Architecture`, `Glossary`, `Key Decisions`). (`report` is an optional add-on before closeout when a run drives a decision, rollout gate, or stakeholder readout; skip for bug fixes, refactors, or intermediate EDA.)
 - **Clarify before producing** when goal, scope, or mode is unstated.
 
 ### Universal Standards
@@ -60,7 +61,7 @@ docs/           figures/ (plus optional reports/, presentations/, research/, cod
 - Read-only probes (local Python checks, light web/API lookups, read-only git/shell commands, visual inspection of `docs/figures/*.png`).
 - Static checks and helpers: `uv run --no-sync ruff`, `{{AGENT_DIR}}/tools/` (`check_notebook.py`, `nb_summary.py`, `ast_checks.py`), skill scripts, and `soffice`/`pdftoppm` for slide previews (including `mktemp -d` cleanup).
 - Focused tests: `uv run --no-sync pytest` on small synthetic fixtures.
-- `uv add <pkg>` for spec-approved packages (hand off if blocked; never hand-edit `pyproject.toml`). Re-run `uv sync --group docs` afterward if `docs` tools are installed.
+- `uv add <pkg>` for spec-approved packages (hand off if blocked; never hand-edit `pyproject.toml`). Check beforehand whether optional `docs` tools are already installed; if so, re-run `uv sync --group docs` afterward to restore them (`uv add` syncs default groups only; installing `docs` for the first time still requires confirmation below).
 
 **Never run without an explicit request — hand off the exact command (`user run`):**
 - Project entrypoints end to end (notebooks, batch/training/scoring jobs, services, apps), whatever the data size. Local bug reproduction uses focused `pytest` or isolated checks on tiny fixtures; hand off full entrypoint repros as `user run`.

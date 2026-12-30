@@ -113,7 +113,7 @@ def _check_notebook(ctx: HookContext, rel: str, target: Path, ruff_exe: str) -> 
             text=True,
             cwd=ctx.root,
             check=False,
-            timeout=80,
+            timeout=100,
         )
     except subprocess.TimeoutExpired:
         return (f"check_notebook.py timed out on {rel}.", "")

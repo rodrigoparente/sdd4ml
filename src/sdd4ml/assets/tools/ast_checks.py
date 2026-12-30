@@ -1,7 +1,7 @@
 """Shared stdlib-only AST checks for DS notebooks and production Python modules.
 
 CLI usage:
-  uv run --no-sync python <agent-dir>/tools/ast_checks.py <path> [...] [--no-src-checks] [--strict]
+  uv run --no-sync python <agent-dir>/tools/ast_checks.py <path> [...] [--src-checks | --no-src-checks] [--strict]
 
 Add `# ast-checks: ignore` on a line to suppress a heuristic warning on non-pandas objects
 or intentional wall-clock logging/audit timestamps.
@@ -260,6 +260,18 @@ def iter_python_files(paths: list[str]) -> tuple[list[Path], list[str]]:
     return files, errors
 
 
+def should_include_src_checks(path: Path) -> bool:
+    """Return False for notebook sources (`notebooks/...`), True for other Python files."""
+    try:
+        rel_parts = path.resolve().relative_to(Path.cwd().resolve()).parts
+        if rel_parts and rel_parts[0] == "notebooks":
+            return False
+    except ValueError:
+        pass
+    parts = path.parts
+    return not any(parts[i] == "notebooks" and parts[i + 1] == "py" for i in range(len(parts) - 1))
+
+
 def _display_path(path: Path) -> str:
     try:
         return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
@@ -272,9 +284,18 @@ def main(argv: list[str] | None = None) -> None:
         description="Run shared DS/MLE AST heuristic checks on Python files or directories."
     )
     parser.add_argument("paths", nargs="+", help="Python file(s) or directory(ies) to scan")
-    parser.add_argument(
-        "--no-src-checks",
+    src_group = parser.add_mutually_exclusive_group()
+    src_group.add_argument(
+        "--src-checks",
+        dest="src_checks",
         action="store_true",
+        default=None,
+        help="Force src/-only wall-clock checks on all paths including notebooks",
+    )
+    src_group.add_argument(
+        "--no-src-checks",
+        dest="src_checks",
+        action="store_false",
         help="Skip src/-only wall-clock checks (datetime.now/utcnow/today, date.today)",
     )
     parser.add_argument(
@@ -287,7 +308,6 @@ def main(argv: list[str] | None = None) -> None:
     for err in errors:
         print(f"ERROR: {err}", file=sys.stderr)
 
-    include_src = not args.no_src_checks
     warning_count = 0
     files_with_warnings = 0
     for path in files:
@@ -297,6 +317,9 @@ def main(argv: list[str] | None = None) -> None:
             errors.append(f"Failed to read {path}: {exc}")
             print(f"ERROR: Failed to read {path}: {exc}", file=sys.stderr)
             continue
+        include_src = (
+            args.src_checks if args.src_checks is not None else should_include_src_checks(path)
+        )
         warnings = check_python_source(text, include_src_checks=include_src)
         if warnings:
             files_with_warnings += 1

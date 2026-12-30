@@ -103,5 +103,3 @@ To add an adapter, implement `name`, `matches(parsed)`, and `extract(parsed, ctx
 uv run --no-sync ruff check {{AGENT_DIR}}/skills/code-graph/scripts
 uv run --no-sync ruff format --check {{AGENT_DIR}}/skills/code-graph/scripts
 ```
-
-Unit tests for `code-graph` live in the `sdd4ml` repository (`tests/test_code_graph.py`).

@@ -80,7 +80,8 @@ def _walk_to_root(path_str: str) -> Path:
     return p
 
 
-def _detect_root(payload: dict[str, Any]) -> Path:
+def detect_root(payload: dict[str, Any] | None = None) -> Path:
+    payload = payload or {}
     if env_root := os.environ.get("CLAUDE_PROJECT_DIR"):
         return Path(env_root).resolve()
     cwd = payload.get("cwd")
@@ -142,13 +143,13 @@ def parse_payload(fmt: str = "claude") -> HookContext:
     """Parse stdin JSON into a normalized HookContext for `claude` or `agy`."""
     raw_text = sys.stdin.read().strip()
     if not raw_text:
-        return HookContext(root=_detect_root({}))
+        return HookContext(root=detect_root())
     try:
         data = json.loads(raw_text)
     except json.JSONDecodeError:
-        return HookContext(root=_detect_root({}), parse_error=True)
+        return HookContext(root=detect_root(), parse_error=True)
     if not isinstance(data, dict):
-        return HookContext(root=_detect_root({}), parse_error=True)
+        return HookContext(root=detect_root(), parse_error=True)
 
     if fmt == "agy":
         tool_call = data.get("toolCall")
@@ -173,7 +174,7 @@ def parse_payload(fmt: str = "claude") -> HookContext:
         tool_error = ""
 
     return HookContext(
-        root=_detect_root(data),
+        root=detect_root(data),
         file_path=file_path,
         raw_tool_input=raw_input,
         tool_error=tool_error,
@@ -208,7 +209,7 @@ def run_project_tool(
         )
 
 
-def _join_streams(*streams: str) -> str:
+def join_streams(*streams: str) -> str:
     parts = [s.strip() for s in streams if s and s.strip()]
     return "\n".join(parts)
 
@@ -244,10 +245,10 @@ def run_ruff(root: Path, target: str, ruff_exe: str | None = None) -> tuple[bool
     if fmt is None:
         return True, ["ruff format timed out after 30s."]
     if fmt.returncode != 0:
-        out = _join_streams(fmt.stderr, fmt.stdout, chk.stdout, chk.stderr)
+        out = join_streams(fmt.stderr, fmt.stdout, chk.stdout, chk.stderr)
         return True, [f"ruff format:\n{out}"]
     if chk.returncode != 0:
-        out = _join_streams(chk.stdout, chk.stderr)
+        out = join_streams(chk.stdout, chk.stderr)
         return False, [f"ruff check:\n{out}"]
     return False, []
 
