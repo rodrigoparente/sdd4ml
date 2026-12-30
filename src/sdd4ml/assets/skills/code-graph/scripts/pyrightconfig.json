@@ -1,0 +1,5 @@
+{
+  "//": "Package-structured scripts directory (core/, parsing/, adapters/); cli.py adds scripts/ to sys.path.",
+  "extraPaths": ["."],
+  "pythonVersion": "3.12"
+}

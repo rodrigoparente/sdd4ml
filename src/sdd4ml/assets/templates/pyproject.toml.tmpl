@@ -1,0 +1,41 @@
+[project]
+name = "{{PROJECT_NAME}}"
+version = "0.1.0"
+description = "Workspace tooling for data science projects."
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "jupyterlab",
+    "jupytext",   # keeps notebooks/py/*.py and notebooks/*.ipynb in sync
+    "nbstripout", # strips cell outputs from .ipynb on git commit/diff
+    "ruff",
+    "pytest",
+]
+docs = [
+    "python-pptx",     # builds .pptx slide decks (optional presentation skill)
+    "lxml",            # direct XML manipulation used by presentation deck builder
+    "pypandoc-binary", # exports markdown reports to .docx (optional report skill)
+]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["{{AGENT_DIR}}"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "C90", "SIM", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+"notebooks/py/**/*.py" = ["B018", "E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

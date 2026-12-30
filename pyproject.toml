@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sdd4ml"
+version = "0.1.0"
+description = "Spec-driven development workflow scaffolder for Data Science and ML Engineering."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+sdd4ml = "sdd4ml.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+    "jupytext",
+    "nbstripout",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sdd4ml"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "C90", "SIM", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.per-file-ignores]
+"src/sdd4ml/assets/skills/code/assets/skeleton.py" = ["B018", "E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

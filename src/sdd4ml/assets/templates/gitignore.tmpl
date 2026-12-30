@@ -1,0 +1,18 @@
+# Environments & caches
+.venv/
+venv/
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+~$*
+
+# Secrets & local agent settings
+.env*
+!.env.example
+!.env.template{{HARNESS_GITIGNORE}}
+
+# Heavy local data & serialized model artifacts
+data/
+models/
