@@ -131,19 +131,6 @@ docs/           figures/ (plus optional reports/, presentations/, research/, cod
 
 ---
 
-<details>
-<summary><h2>Research Foundations</h2></summary>
-
-The workflow's stage gates, human-first checks, and intent/rationale rules are grounded in:
-
-- **Theory building & intent:** Peter Naur (1985), [*Programming as Theory Building*](https://doi.org/10.1016/0165-6074(85)90032-8); Margaret-Anne Storey (2026), [*From Technical Debt to Cognitive and Intent Debt*](https://arxiv.org/abs/2603.22106).
-- **Active engagement over passive approval:** Buçinca et al. (CSCW 2021), [*To Trust or to Think*](https://doi.org/10.1145/3449287) ([arXiv:2102.09692](https://arxiv.org/abs/2102.09692)); Tankelevitch et al. (CHI 2024), [*Metacognitive Demands and Opportunities of Generative AI*](https://doi.org/10.1145/3613904.3642902); Lee et al. (CHI 2025), [*Impact of Generative AI on Critical Thinking*](https://doi.org/10.1145/3706598.3713778); Shen & Tamkin (Anthropic, 2026), [*How AI Impacts Skill Formation*](https://arxiv.org/abs/2601.20245).
-- **DS/ML framing, lifecycle & QA:** Google Developers, [*ML Problem Framing*](https://developers.google.com/machine-learning/problem-framing) & Martin Zinkevich, [*Rules of ML*](https://developers.google.com/machine-learning/guides/rules-of-ml); Google PAIR, [*People + AI Guidebook*](https://pair.withgoogle.com/guidebook/chapters#user-needs-and-defining-success); UK Design Council, [*Double Diamond*](https://www.designcouncil.org.uk/our-resources/the-double-diamond/); Studer et al. (2021), [*CRISP-ML(Q)*](https://doi.org/10.3390/make3020020) ([arXiv:2003.05155](https://arxiv.org/abs/2003.05155)); Chip Huyen (2022), [*Designing Machine Learning Systems*](https://huyenchip.com/books/).
-
-</details>
-
----
-
 ## Developing `sdd4ml`
 
 ```bash
