@@ -26,23 +26,36 @@ def test_init_claude_single_harness_layout(tmp_path: Path) -> None:
 
     _assert_no_symlinks(proj)
     assert not (proj / ".agents").exists()
+    assert not (proj / "AGENTS.md").exists()
     assert not (proj / "tests").exists()
-    assert (proj / "CLAUDE.md").read_text(encoding="utf-8").strip() == "@AGENTS.md"
-    assert (proj / "AGENTS.md").is_file()
-    agents_txt = (proj / "AGENTS.md").read_text(encoding="utf-8")
-    assert scaffold.MANAGED_START in agents_txt
-    assert scaffold.MANAGED_END in agents_txt
-    assert ".claude/skills/<name>/SKILL.md" in agents_txt
-    assert ".agents/" not in agents_txt
+    assert (proj / "CLAUDE.md").is_file()
+    claude_txt = (proj / "CLAUDE.md").read_text(encoding="utf-8")
+    assert scaffold.MANAGED_START in claude_txt
+    assert scaffold.MANAGED_END in claude_txt
+    assert ".claude/skills/<name>/SKILL.md" in claude_txt
+    assert ".agents/" not in claude_txt
+    assert "AGENTS.md" not in claude_txt
 
     pyproject_txt = (proj / "pyproject.toml").read_text(encoding="utf-8")
     assert 'name = "my-churn-app"' in pyproject_txt
     assert 'extend-exclude = [".claude"]' in pyproject_txt
     assert (proj / "jupytext.toml").is_file()
     assert (proj / ".gitattributes").is_file()
-    gi_txt = (proj / ".gitignore").read_text(encoding="utf-8")
-    assert ".claude/settings.local.json" in gi_txt
-    assert "CLAUDE.local.md" in gi_txt
+    gi_lines = {
+        line.strip() for line in (proj / ".gitignore").read_text(encoding="utf-8").splitlines()
+    }
+    for entry in (
+        ".sdd4ml.json",
+        ".claude/",
+        "CLAUDE.md",
+        "CLAUDE.local.md",
+        ".venv/",
+        "*.pyc",
+        ".ruff_cache/",
+        ".pytest_cache/",
+        ".ipynb_checkpoints/",
+    ):
+        assert entry in gi_lines
 
     settings = json.loads((proj / ".claude" / "settings.json").read_text(encoding="utf-8"))
     for groups in settings["hooks"].values():
@@ -62,8 +75,11 @@ def test_init_claude_single_harness_layout(tmp_path: Path) -> None:
     manifest = json.loads((proj / scaffold.MANIFEST_NAME).read_text(encoding="utf-8"))
     assert manifest["tool"] == "claude"
     assert manifest["agent_dir"] == ".claude"
+    assert manifest["instructions_file"] == "CLAUDE.md"
+    assert manifest["instructions_block_hash"].startswith("sha256:")
     assert manifest["sdd4ml_version"] == __version__
     assert not any(".agents/" in k for k in manifest["managed_files"])
+    assert "CLAUDE.md" not in manifest["managed_files"]
 
 
 def test_init_agy_single_harness_layout(tmp_path: Path) -> None:
@@ -82,13 +98,19 @@ def test_init_agy_single_harness_layout(tmp_path: Path) -> None:
     agents_txt = (proj / "AGENTS.md").read_text(encoding="utf-8")
     assert ".agents/skills/<name>/SKILL.md" in agents_txt
     assert ".claude/" not in agents_txt
+    assert "CLAUDE.md" not in agents_txt
 
     pyproject_txt = (proj / "pyproject.toml").read_text(encoding="utf-8")
     assert 'name = "forecasting-lab"' in pyproject_txt
     assert 'extend-exclude = [".agents"]' in pyproject_txt
-    gi_txt = (proj / ".gitignore").read_text(encoding="utf-8")
-    assert ".claude/settings.local.json" not in gi_txt
-    assert "CLAUDE.local.md" not in gi_txt
+    gi_lines = {
+        line.strip() for line in (proj / ".gitignore").read_text(encoding="utf-8").splitlines()
+    }
+    for entry in (".sdd4ml.json", ".agents/", "AGENTS.md"):
+        assert entry in gi_lines
+    assert ".claude/" not in gi_lines
+    assert "CLAUDE.md" not in gi_lines
+    assert "CLAUDE.local.md" not in gi_lines
 
     hooks_json = json.loads((proj / ".agents" / "hooks.json").read_text(encoding="utf-8"))
     cfg = hooks_json["ds-workflow-guardrails"]
@@ -139,7 +161,7 @@ def test_brownfield_preserves_existing_files(tmp_path: Path) -> None:
     proj.mkdir()
     orig_pyproject = '[project]\nname = "custom-repo"\nrequires-python = ">=3.12"\n'
     (proj / "pyproject.toml").write_text(orig_pyproject, encoding="utf-8")
-    (proj / ".gitignore").write_text("*.log\n.env*\n", encoding="utf-8")
+    (proj / ".gitignore").write_text("*.log\n.env*\n.venv\n", encoding="utf-8")
     (proj / ".gitattributes").write_text("* text=auto\n", encoding="utf-8")
     (proj / "AGENTS.md").write_text("# Team Rules\n\nKeep code tidy.\n", encoding="utf-8")
 
@@ -149,10 +171,24 @@ def test_brownfield_preserves_existing_files(tmp_path: Path) -> None:
     assert (proj / "pyproject.toml").read_text(encoding="utf-8") == orig_pyproject
 
     gi = (proj / ".gitignore").read_text(encoding="utf-8")
-    assert "*.log" in gi
+    gi_lines = {line.strip() for line in gi.splitlines()}
+    assert "*.log" in gi_lines
     assert gi.count(".env*") == 1
-    assert "data/" in gi
-    assert "models/" in gi
+    assert ".venv" in gi_lines
+    assert ".venv/" not in gi_lines
+    for entry in (
+        "__pycache__/",
+        "*.pyc",
+        ".ruff_cache/",
+        ".pytest_cache/",
+        ".ipynb_checkpoints/",
+        ".sdd4ml.json",
+        ".agents/",
+        "AGENTS.md",
+        "data/",
+        "models/",
+    ):
+        assert entry in gi_lines
 
     ga = (proj / ".gitattributes").read_text(encoding="utf-8")
     assert "* text=auto" in ga
@@ -163,32 +199,43 @@ def test_brownfield_preserves_existing_files(tmp_path: Path) -> None:
     assert scaffold.MANAGED_START in agents
     assert scaffold.MANAGED_END in agents
 
+    # Brownfield Claude repo preserves custom notes in CLAUDE.md and never creates AGENTS.md.
+    claude_proj = tmp_path / "existing-claude"
+    claude_proj.mkdir()
+    (claude_proj / "CLAUDE.md").write_text("# Repo Notes\n\nKeep diffs small.\n", encoding="utf-8")
+    scaffold.init_project(claude_proj, "claude", sync=False)
+    assert not (claude_proj / "AGENTS.md").exists()
+    claude_md = (claude_proj / "CLAUDE.md").read_text(encoding="utf-8")
+    assert claude_md.startswith("# Repo Notes\n\nKeep diffs small.\n\n")
+    assert scaffold.MANAGED_START in claude_md
+    assert scaffold.MANAGED_END in claude_md
+
 
 def test_update_idempotent_protects_edits_and_prunes_obsolete(tmp_path: Path) -> None:
     proj = tmp_path / "proj"
     scaffold.init_project(proj, "claude", sync=False)
 
-    # Add user content outside managed AGENTS.md block.
-    agents_path = proj / "AGENTS.md"
-    agents_path.write_text(
-        "# Custom Header\n\n" + agents_path.read_text(encoding="utf-8") + "\n# Custom Footer\n",
+    # Add user content outside managed CLAUDE.md block.
+    claude_path = proj / "CLAUDE.md"
+    claude_path.write_text(
+        "# Custom Header\n\n" + claude_path.read_text(encoding="utf-8") + "\n# Custom Footer\n",
         encoding="utf-8",
     )
 
-    # First update is a no-op and keeps custom AGENTS.md text verbatim.
+    # First update is a no-op and keeps custom CLAUDE.md text verbatim.
     res1 = scaffold.update_project(proj)
     assert res1.created == []
     assert res1.updated == []
     assert res1.removed == []
     assert res1.warnings == []
-    agents_after = agents_path.read_text(encoding="utf-8")
-    assert agents_after.startswith("# Custom Header\n\n")
-    assert agents_after.endswith("\n# Custom Footer\n")
+    claude_after = claude_path.read_text(encoding="utf-8")
+    assert claude_after.startswith("# Custom Header\n\n")
+    assert claude_after.endswith("\n# Custom Footer\n")
 
     # Second update produces identical output.
     res2 = scaffold.update_project(proj)
     assert res2.updated == []
-    assert agents_path.read_text(encoding="utf-8") == agents_after
+    assert claude_path.read_text(encoding="utf-8") == claude_after
 
     # Locally modify a managed skill -> skipped with warning unless --force.
     skill_path = proj / ".claude" / "skills" / "spec" / "SKILL.md"
@@ -222,11 +269,48 @@ def test_update_idempotent_protects_edits_and_prunes_obsolete(tmp_path: Path) ->
     assert not obsolete_path.exists()
 
 
-def test_update_corrupted_agents_markers_fail_loudly(tmp_path: Path) -> None:
-    proj = tmp_path / "proj"
-    scaffold.init_project(proj, "agy", sync=False)
-    (proj / "AGENTS.md").write_text(f"{scaffold.MANAGED_START}\nbroken\n", encoding="utf-8")
-    with pytest.raises(scaffold.ScaffoldError, match="incomplete sdd4ml managed block"):
+def test_update_legacy_claude_migrates_pointer_without_deleting(tmp_path: Path) -> None:
+    proj = tmp_path / "legacy-claude"
+    scaffold.init_project(proj, "claude", sync=False)
+
+    # Simulate legacy layout: CLAUDE.md is "@AGENTS.md" and listed in managed_files.
+    legacy_claude = proj / "CLAUDE.md"
+    legacy_claude.write_text("@AGENTS.md\n", encoding="utf-8")
+    (proj / "AGENTS.md").write_text("# Old managed block\n", encoding="utf-8")
+
+    manifest_path = proj / scaffold.MANIFEST_NAME
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    old_hash = manifest.pop("instructions_block_hash")
+    manifest.pop("instructions_file", None)
+    manifest["agents_md_block_hash"] = old_hash
+    manifest["managed_files"]["CLAUDE.md"] = scaffold.sha256_bytes(b"@AGENTS.md\n")
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    res = scaffold.update_project(proj)
+    assert "CLAUDE.md" in res.updated
+    assert "CLAUDE.md" not in res.removed
+    assert legacy_claude.is_file()
+    new_claude_txt = legacy_claude.read_text(encoding="utf-8")
+    assert scaffold.MANAGED_START in new_claude_txt
+    assert "@AGENTS.md" not in new_claude_txt
+    assert any("legacy AGENTS.md can be removed" in w for w in res.warnings)
+
+    updated_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert updated_manifest["instructions_file"] == "CLAUDE.md"
+    assert "CLAUDE.md" not in updated_manifest["managed_files"]
+
+
+@pytest.mark.parametrize(
+    "tool,filename",
+    [("agy", "AGENTS.md"), ("claude", "CLAUDE.md")],
+)
+def test_update_corrupted_instructions_markers_fail_loudly(
+    tmp_path: Path, tool: str, filename: str
+) -> None:
+    proj = tmp_path / f"proj-{tool}"
+    scaffold.init_project(proj, tool, sync=False)
+    (proj / filename).write_text(f"{scaffold.MANAGED_START}\nbroken\n", encoding="utf-8")
+    with pytest.raises(scaffold.ScaffoldError, match=f"{filename} has an incomplete"):
         scaffold.update_project(proj)
 
 
@@ -265,19 +349,66 @@ def test_cli_flags_and_non_interactive_validation(
             return False
 
     monkeypatch.setattr(sys, "stdin", _NonTTY())
-    code_no_tool = cli.main(["init", str(tmp_path / "p1"), "--no-sync"])
-    assert code_no_tool == 2
+    assert cli.main(["init", "--no-sync"]) == 2
+    capsys.readouterr()
 
     with pytest.raises(SystemExit) as exc_bad:
-        cli.main(["init", str(tmp_path / "p2"), "--tool", "codex", "--no-sync"])
+        cli.main(["init", "codex", "--no-sync"])
     assert exc_bad.value.code == 2
 
-    code_init = cli.main(["init", str(tmp_path / "p3"), "--tool", "claude", "--no-sync"])
-    assert code_init == 0
-    code_doc = cli.main(["doctor", str(tmp_path / "p3")])
-    assert code_doc == 0
-    code_upd = cli.main(["update", str(tmp_path / "p3")])
-    assert code_upd == 0
+    assert cli.main(["init", "claude", "--tool", "agy", "--no-sync"]) == 2
+    assert "Conflicting tool arguments" in capsys.readouterr().err
+
+    # Positional tool + path with compact grouped summary output.
+    claude_dir = tmp_path / "p-claude"
+    assert cli.main(["init", "claude", str(claude_dir), "--no-sync"]) == 0
+    out_claude = capsys.readouterr().out
+    assert "Root files:" in out_claude
+    assert "Framework:" in out_claude
+    assert "Environment:" in out_claude
+    assert "Next steps:" in out_claude
+    assert ".claude/skills/spec/SKILL.md" not in out_claude
+
+    # Verbose output lists individual created files.
+    agy_dir = tmp_path / "p-agy"
+    assert cli.main(["init", "agy", str(agy_dir), "--no-sync", "-v"]) == 0
+    out_agy = capsys.readouterr().out
+    assert "+ AGENTS.md" in out_agy
+    assert "+ .agents/hooks.json" in out_agy
+
+    # Backwards-compatible --tool flag without explicit path.
+    compat_dir = tmp_path / "p-compat"
+    compat_dir.mkdir()
+    monkeypatch.chdir(compat_dir)
+    assert cli.main(["init", "--tool", "claude", "--no-sync"]) == 0
+    assert (compat_dir / "CLAUDE.md").is_file()
+    capsys.readouterr()
+
+    assert cli.main(["doctor", str(claude_dir)]) == 0
+    capsys.readouterr()
+    assert cli.main(["update", str(claude_dir)]) == 0
+    assert "Already up to date" in capsys.readouterr().out
+
+
+def test_git_status_ignores_local_agent_files(tmp_path: Path) -> None:
+    for tool, ignored in (
+        ("claude", (".claude", "CLAUDE.md", ".sdd4ml.json")),
+        ("agy", (".agents", "AGENTS.md", ".sdd4ml.json")),
+    ):
+        proj = tmp_path / f"git-{tool}"
+        proj.mkdir()
+        subprocess.run(["git", "init"], cwd=proj, check=True, capture_output=True)
+        scaffold.init_project(proj, tool, sync=False)
+        status = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=proj,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        untracked = {line[3:].strip().rstrip("/") for line in status.stdout.splitlines()}
+        for item in ignored:
+            assert item not in untracked, f"Expected {item} to be git-ignored for {tool}"
 
 
 def test_scaffolded_hooks_run_independently_for_both_harnesses(tmp_path: Path) -> None:
@@ -296,6 +427,16 @@ def test_scaffolded_hooks_run_independently_for_both_harnesses(tmp_path: Path) -
     assert res_block_nb.returncode == 2
     assert ".claude/tools/nb_summary.py" in res_block_nb.stderr
     assert ".agents/" not in res_block_nb.stderr
+
+    res_claude_env = subprocess.run(
+        [sys.executable, str(claude_proj / ".claude" / "hooks" / "pre_tool.py")],
+        input=json.dumps({"cwd": str(claude_proj), "tool_input": {"file_path": ".env"}}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_claude_env.returncode == 2
+    assert "(per CLAUDE.md)" in res_claude_env.stderr
 
     (claude_proj / "specs").mkdir()
     (claude_proj / "specs" / "01-demo.md").write_text(
@@ -333,6 +474,21 @@ def test_scaffolded_hooks_run_independently_for_both_harnesses(tmp_path: Path) -
     agy_out = json.loads(res_agy_nb.stdout)
     assert agy_out["decision"] == "deny"
     assert ".agents/tools/nb_summary.py" in agy_out["reason"]
+
+    res_agy_env = subprocess.run(
+        [sys.executable, str(agy_proj / ".agents" / "hooks" / "pre_tool.py"), "--format", "agy"],
+        input=json.dumps(
+            {
+                "workspacePaths": [str(agy_proj)],
+                "toolCall": {"name": "read_file", "args": {"Path": ".env"}},
+            }
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_agy_env.returncode == 0
+    assert "(per AGENTS.md)" in json.loads(res_agy_env.stdout)["reason"]
 
     (agy_proj / "specs").mkdir()
     (agy_proj / "specs" / "01-demo.md").write_text(

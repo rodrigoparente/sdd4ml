@@ -9,6 +9,7 @@ from pathlib import Path
 
 _HERE = str(Path(__file__).resolve().parent)
 _AGENT_DIR = Path(__file__).resolve().parents[1].name
+_INSTRUCTIONS_FILE = "CLAUDE.md" if _AGENT_DIR == ".claude" else "AGENTS.md"
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 from common import HookContext, emit_pre_tool_decision, parse_format_arg, parse_payload  # noqa: E402
@@ -32,7 +33,7 @@ def _has_secret_env_part(path: Path) -> str | None:
 def _is_blocked_glob(glob_pattern: str) -> str | None:
     low = glob_pattern.lower().strip()
     if ".env" in low and not _ALLOWED_ENV_GLOB_RE.match(low):
-        return f"Blocked glob pattern targeting secret files: {glob_pattern} (per AGENTS.md)."
+        return f"Blocked glob pattern targeting secret files: {glob_pattern} (per {_INSTRUCTIONS_FILE})."
     if ".ipynb" in low:
         return (
             f"Blocked glob pattern targeting raw notebooks: {glob_pattern}. "
@@ -86,14 +87,14 @@ def denial_reason(ctx: HookContext) -> str:
         return ""
 
     if secret := _has_secret_env_part(raw_p) or _has_secret_env_part(abs_p):
-        return f"Blocked access to secret file {secret} (per AGENTS.md)."
+        return f"Blocked access to secret file {secret} (per {_INSTRUCTIONS_FILE})."
 
     try:
         ssh_dir = (Path.home() / ".ssh").resolve()
     except RuntimeError:
         return "Blocked tool call: cannot resolve HOME to verify ~/.ssh restriction."
     if abs_p.is_relative_to(ssh_dir):
-        return "Blocked access to ~/.ssh (per AGENTS.md)."
+        return f"Blocked access to ~/.ssh (per {_INSTRUCTIONS_FILE})."
 
     is_dir = raw_p.is_dir() or abs_p.is_dir()
     for rel in (ctx.rel_path(), ctx.raw_rel_path()):

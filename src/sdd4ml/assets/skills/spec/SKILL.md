@@ -7,7 +7,7 @@ argument-hint: "[spec name or direction]"
 
 # Spec
 
-Turn a chosen direction into a concise, verifiable agreement in `specs/<NN-name>.md`. If *what* or *how* is still genuinely open, stop and suggest `/brainstorm`. Localized amendments to an `approved` spec do not need this skill (propose them in chat per `AGENTS.md`).
+Turn a chosen direction into a concise, verifiable agreement in `specs/<NN-name>.md`. If *what* or *how* is still genuinely open, stop and suggest `/brainstorm`. Localized amendments to an `approved` spec do not need this skill (propose them in chat per `{{INSTRUCTIONS_FILE}}`).
 
 ## Process
 

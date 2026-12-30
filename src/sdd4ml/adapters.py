@@ -10,9 +10,9 @@ class HarnessAdapter:
     name: str
     display_name: str
     agent_dir: str
+    instructions_file: str
     hook_config_rel: str
     hook_config_template: str
-    extra_root_files: tuple[tuple[str, str], ...]
     gitignore_lines: tuple[str, ...]
     detection_markers: tuple[str, ...]
 
@@ -22,10 +22,10 @@ ADAPTERS: dict[str, HarnessAdapter] = {
         name="claude",
         display_name="Claude Code",
         agent_dir=".claude",
+        instructions_file="CLAUDE.md",
         hook_config_rel=".claude/settings.json",
         hook_config_template="claude_settings.json.tmpl",
-        extra_root_files=(("CLAUDE.md", "CLAUDE.md.tmpl"),),
-        gitignore_lines=(".claude/settings.local.json", "CLAUDE.local.md"),
+        gitignore_lines=(".claude/", "CLAUDE.md", "CLAUDE.local.md"),
         detection_markers=(
             ".claude/settings.json",
             ".claude/skills",
@@ -35,12 +35,12 @@ ADAPTERS: dict[str, HarnessAdapter] = {
     ),
     "agy": HarnessAdapter(
         name="agy",
-        display_name="Antigravity (agy)",
+        display_name="Antigravity",
         agent_dir=".agents",
+        instructions_file="AGENTS.md",
         hook_config_rel=".agents/hooks.json",
         hook_config_template="agy_hooks.json.tmpl",
-        extra_root_files=(),
-        gitignore_lines=(),
+        gitignore_lines=(".agents/", "AGENTS.md"),
         detection_markers=(
             ".agents/hooks.json",
             ".agents/skills",

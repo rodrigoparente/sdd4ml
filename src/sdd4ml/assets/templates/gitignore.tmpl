@@ -2,16 +2,20 @@
 .venv/
 venv/
 __pycache__/
+*.pyc
 .ruff_cache/
 .pytest_cache/
 .ipynb_checkpoints/
 .DS_Store
 ~$*
 
-# Secrets & local agent settings
+# Secrets
 .env*
 !.env.example
-!.env.template{{HARNESS_GITIGNORE}}
+!.env.template
+
+# Local agent & sdd4ml files
+.sdd4ml.json{{HARNESS_GITIGNORE}}
 
 # Heavy local data & serialized model artifacts
 data/

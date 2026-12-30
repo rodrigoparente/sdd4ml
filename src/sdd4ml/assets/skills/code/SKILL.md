@@ -12,22 +12,22 @@ Implement or fix code for `specs/<NN-name>.md` cleanly, reproducibly, and strict
 ## Process
 
 1. **Check the gate & load context.**
-   - New work needs an `approved` spec (apply a just-given approval per `AGENTS.md` first).
+   - New work needs an `approved` spec (apply a just-given approval per `{{INSTRUCTIONS_FILE}}` first).
    - Read `specs/context.md` (if present), the spec, target files and callers (suggest `/code-graph` if multi-module flow is unclear), and prior outputs (`nb_summary.py`, `data/` logs).
    - Consult `{{AGENT_DIR}}/playbook/README.md` for whichever cards apply (typically 1–3; skip irrelevant ones).
    - If the spec touches a notebook, read `references/notebooks.md`.
    - Map `Approach` step → files to touch → `## Checks` item(s) in 3–8 short lines in chat before editing.
 
 2. **Implement step by step, in scope.**
-   - Install spec-approved `Packages:` first per `AGENTS.md` Execution Boundaries.
+   - Install spec-approved `Packages:` first per `{{INSTRUCTIONS_FILE}}` Execution Boundaries.
    - Work one `Approach` step at a time, running its quickest relevant check (`pytest`, `ruff`, `check_notebook.py`, or `ast_checks.py`) before moving on; stop after 2–3 failed fixes on the same issue.
    - *Notebooks:* follow `references/notebooks.md` and `assets/skeleton.py`.
-   - *Bug fixes:* reproduce first via a focused `pytest` or isolated check on small inputs (if reproducing requires running a full project entrypoint, hand off as `user run` per `AGENTS.md`); fix the root cause (no blanket `fillna(0)` / `dropna()` patches); add a regression test when practical.
+   - *Bug fixes:* reproduce first via a focused `pytest` or isolated check on small inputs (if reproducing requires running a full project entrypoint, hand off as `user run` per `{{INSTRUCTIONS_FILE}}`); fix the root cause (no blanket `fillna(0)` / `dropna()` patches); add a regression test when practical.
    - *AST checks:* `{{AGENT_DIR}}/hooks/post_edit.py` runs Ruff and `{{AGENT_DIR}}/tools/ast_checks.py` automatically on edits; suppress genuine non-pandas or intentional logging-timestamp false positives inline with `# ast-checks: ignore`.
 
 3. **Verify proportionally to `## Checks`.** Add or update focused tests in `tests/test_<name>.py` (for `src/`) and inline `assert`s (for notebooks) tied directly to `## Checks`.
 
-4. **Follow the spec; do not edit it.** If an assumption or contract breaks (missing column, anomaly, better approach), stop and propose the exact spec edit per `AGENTS.md`. If it invalidates the direction itself, suggest `/brainstorm`.
+4. **Follow the spec; do not edit it.** If an assumption or contract breaks (missing column, anomaly, better approach), stop and propose the exact spec edit per `{{INSTRUCTIONS_FILE}}`. If it invalidates the direction itself, suggest `/brainstorm`.
 
 5. **Diff self-audit.** Audit `git diff` read-only against the spec, `## Standards`, and active `ml-playbook` cards. For high-stakes modeling, evaluation, or serving changes, note in the handoff that `/review` is available for an isolated read-only audit.
 

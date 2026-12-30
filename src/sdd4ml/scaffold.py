@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib.resources import files
 from importlib.resources.abc import Traversable
@@ -46,9 +47,16 @@ EXECUTABLE_SUFFIXES = (
     "skills/research/scripts/papers.py",
 )
 BASE_GITIGNORE_LINES = (
+    ".venv/",
+    "__pycache__/",
+    "*.pyc",
+    ".ruff_cache/",
+    ".pytest_cache/",
+    ".ipynb_checkpoints/",
     ".env*",
     "!.env.example",
     "!.env.template",
+    ".sdd4ml.json",
     "data/",
     "models/",
 )
@@ -66,12 +74,14 @@ class ScaffoldError(RuntimeError):
 class ActionResult:
     tool: str
     agent_dir: str
+    instructions_file: str = ""
     created: list[str] = field(default_factory=list)
     updated: list[str] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    env_status: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -113,7 +123,7 @@ def sha256_bytes(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
-def _extract_managed_block(text: str) -> tuple[int, int] | None:
+def _extract_managed_block(text: str, filename: str = "AGENTS.md") -> tuple[int, int] | None:
     """Return `(start, end)` character offsets of the managed block, or None if absent."""
     has_start = MANAGED_START in text
     has_end = MANAGED_END in text
@@ -121,24 +131,26 @@ def _extract_managed_block(text: str) -> tuple[int, int] | None:
         return None
     if has_start != has_end:
         raise ScaffoldError(
-            "AGENTS.md has an incomplete sdd4ml managed block marker "
+            f"{filename} has an incomplete sdd4ml managed block marker "
             f"(expected both `{MANAGED_START}` and `{MANAGED_END}`). Fix it before retrying."
         )
     start = text.index(MANAGED_START)
     end = text.index(MANAGED_END)
     if end < start:
         raise ScaffoldError(
-            f"AGENTS.md has `{MANAGED_END}` before `{MANAGED_START}`. Fix it before retrying."
+            f"{filename} has `{MANAGED_END}` before `{MANAGED_START}`. Fix it before retrying."
         )
     return (start, end + len(MANAGED_END))
 
 
-def merge_managed_block(existing: str | None, managed_body: str) -> str:
+def merge_managed_block(
+    existing: str | None, managed_body: str, *, filename: str = "AGENTS.md"
+) -> str:
     """Insert or replace the `SDD4ML` managed block while preserving surrounding text."""
     wrapped = f"{MANAGED_START}\n{managed_body.rstrip()}\n{MANAGED_END}"
     if not existing:
         return wrapped + "\n"
-    span = _extract_managed_block(existing)
+    span = _extract_managed_block(existing, filename=filename)
     if span is None:
         base = existing.rstrip("\n")
         return f"{base}\n\n{wrapped}\n"
@@ -185,8 +197,11 @@ def _walk_traversable(node: Traversable, prefix: str = "") -> list[tuple[str, Tr
     return items
 
 
-def _render_agents_body(adapter: HarnessAdapter) -> str:
-    return render_template(_read_template("AGENTS.md.tmpl"), {"AGENT_DIR": adapter.agent_dir})
+def _render_instructions_body(adapter: HarnessAdapter) -> str:
+    return render_template(
+        _read_template("INSTRUCTIONS.md.tmpl"),
+        {"AGENT_DIR": adapter.agent_dir, "INSTRUCTIONS_FILE": adapter.instructions_file},
+    )
 
 
 def collect_managed_files(adapter: HarnessAdapter) -> dict[str, bytes]:
@@ -194,27 +209,28 @@ def collect_managed_files(adapter: HarnessAdapter) -> dict[str, bytes]:
     assets = _assets_root()
     managed: dict[str, bytes] = {}
     agent_dir = adapter.agent_dir
+    replacements = {
+        "AGENT_DIR": agent_dir,
+        "INSTRUCTIONS_FILE": adapter.instructions_file,
+    }
 
-    for subdir in ("hooks", "tools", "playbook"):
+    for subdir in ("hooks", "tools"):
         for rel, node in _walk_traversable(assets.joinpath(subdir)):
             managed[f"{agent_dir}/{subdir}/{rel}"] = node.read_bytes()
 
-    for rel, node in _walk_traversable(assets.joinpath("skills")):
-        data = node.read_bytes()
-        if rel.endswith(".md"):
-            rendered = render_template(data.decode("utf-8"), {"AGENT_DIR": agent_dir})
-            data = rendered.encode("utf-8")
-        managed[f"{agent_dir}/skills/{rel}"] = data
+    for subdir in ("playbook", "skills"):
+        for rel, node in _walk_traversable(assets.joinpath(subdir)):
+            data = node.read_bytes()
+            if rel.endswith(".md"):
+                rendered = render_template(data.decode("utf-8"), replacements)
+                data = rendered.encode("utf-8")
+            managed[f"{agent_dir}/{subdir}/{rel}"] = data
 
     hook_cfg = render_template(
         _read_template(adapter.hook_config_template),
-        {"AGENT_DIR": agent_dir},
+        replacements,
     )
     managed[adapter.hook_config_rel] = hook_cfg.encode("utf-8")
-
-    for dest_rel, tmpl_name in adapter.extra_root_files:
-        rendered = render_template(_read_template(tmpl_name), {"AGENT_DIR": agent_dir})
-        managed[dest_rel] = rendered.encode("utf-8")
 
     return dict(sorted(managed.items()))
 
@@ -232,7 +248,8 @@ def _load_manifest(target: Path) -> dict[str, object]:
     manifest_path = target / MANIFEST_NAME
     if not manifest_path.is_file():
         raise ScaffoldError(
-            f"No {MANIFEST_NAME} found in {target}. Run `sdd4ml init --tool claude|agy` first."
+            f"No {MANIFEST_NAME} found in {target}. "
+            "Run `sdd4ml init claude` or `sdd4ml init agy` first."
         )
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -250,7 +267,7 @@ def _load_manifest(target: Path) -> dict[str, object]:
 def _write_manifest(
     target: Path,
     adapter: HarnessAdapter,
-    agents_block_hash: str,
+    instructions_block_hash: str,
     file_hashes: dict[str, str],
 ) -> None:
     payload = {
@@ -258,7 +275,8 @@ def _write_manifest(
         "sdd4ml_version": __version__,
         "tool": adapter.name,
         "agent_dir": adapter.agent_dir,
-        "agents_md_block_hash": agents_block_hash,
+        "instructions_file": adapter.instructions_file,
+        "instructions_block_hash": instructions_block_hash,
         "managed_files": dict(sorted(file_hashes.items())),
     }
     (target / MANIFEST_NAME).write_text(
@@ -323,7 +341,12 @@ def _scaffold_ds_files(
         existing_gi = gitignore_path.read_text(encoding="utf-8")
         existing_lines = {line.strip() for line in existing_gi.splitlines()}
         required = [*BASE_GITIGNORE_LINES, *adapter.gitignore_lines]
-        missing = [line for line in required if line not in existing_lines]
+        missing = [
+            line
+            for line in required
+            if line not in existing_lines
+            and (not line.endswith("/") or line.rstrip("/") not in existing_lines)
+        ]
         if missing:
             sep = "" if not existing_gi else ("\n" if existing_gi.endswith("\n") else "\n\n")
             block = "# sdd4ml\n" + "\n".join(missing) + "\n"
@@ -333,7 +356,7 @@ def _scaffold_ds_files(
             result.skipped.append(".gitignore")
 
 
-def _update_agents_md(
+def _update_instructions_file(
     target: Path,
     adapter: HarnessAdapter,
     *,
@@ -341,44 +364,66 @@ def _update_agents_md(
     force: bool,
     result: ActionResult,
 ) -> str:
-    agents_path = target / "AGENTS.md"
-    body = _render_agents_body(adapter)
+    filename = adapter.instructions_file
+    instructions_path = target / filename
+    body = _render_instructions_body(adapter)
     wrapped = f"{MANAGED_START}\n{body.rstrip()}\n{MANAGED_END}"
     new_block_hash = sha256_bytes(wrapped.encode("utf-8"))
 
-    if not agents_path.exists():
-        agents_path.write_text(wrapped + "\n", encoding="utf-8")
-        result.created.append("AGENTS.md")
+    if not instructions_path.exists():
+        instructions_path.write_text(wrapped + "\n", encoding="utf-8")
+        result.created.append(filename)
         return new_block_hash
 
-    existing = agents_path.read_text(encoding="utf-8")
-    span = _extract_managed_block(existing)
+    existing = instructions_path.read_text(encoding="utf-8")
+    span = _extract_managed_block(existing, filename=filename)
+
+    if filename == "CLAUDE.md" and span is None and existing.strip() == "@AGENTS.md":
+        instructions_path.write_text(wrapped + "\n", encoding="utf-8")
+        result.updated.append(filename)
+        if (target / "AGENTS.md").exists():
+            result.warnings.append(
+                "CLAUDE.md now holds the sdd4ml instructions directly; "
+                "legacy AGENTS.md can be removed if no longer needed."
+            )
+        return new_block_hash
+
     if span is not None and previous_block_hash is not None and not force:
         current_block = existing[span[0] : span[1]]
         if sha256_bytes(current_block.encode("utf-8")) != previous_block_hash:
-            result.skipped.append("AGENTS.md")
+            result.skipped.append(filename)
             result.warnings.append(
-                "Skipped AGENTS.md: managed block was modified locally (pass --force to overwrite)."
+                f"Skipped {filename}: managed block was modified locally "
+                "(pass --force to overwrite)."
             )
             return previous_block_hash
 
-    merged = merge_managed_block(existing, body)
+    merged = merge_managed_block(existing, body, filename=filename)
     if merged == existing:
-        result.skipped.append("AGENTS.md")
+        result.skipped.append(filename)
     else:
-        agents_path.write_text(merged, encoding="utf-8")
-        result.updated.append("AGENTS.md")
+        instructions_path.write_text(merged, encoding="utf-8")
+        result.updated.append(filename)
     return new_block_hash
 
 
-def _run_env_setup(target: Path, result: ActionResult) -> None:
+def _run_env_setup(
+    target: Path,
+    result: ActionResult,
+    *,
+    on_status: Callable[[str], None] | None = None,
+) -> None:
     uv_exe = shutil.which("uv")
     if uv_exe is None:
+        result.env_status.append("uv not found (skipped env setup)")
         result.warnings.append(
             "`uv` not found on PATH; run `uv sync` and "
             "`uv run --no-sync nbstripout --install --attributes .gitattributes` manually."
         )
         return
+
+    if on_status is not None:
+        on_status("Syncing environment with uv...")
 
     sync_proc = subprocess.run(
         [uv_exe, "sync"],
@@ -389,10 +434,13 @@ def _run_env_setup(target: Path, result: ActionResult) -> None:
     )
     if sync_proc.returncode != 0:
         detail = (sync_proc.stderr or sync_proc.stdout).strip()
+        result.env_status.append("uv sync failed (see warning)")
         result.warnings.append(f"`uv sync` failed (exit {sync_proc.returncode}): {detail}")
         return
+    result.env_status.append(".venv synced via uv")
 
     if not (target / ".git").exists():
+        result.env_status.append("nbstripout skipped (no .git)")
         result.warnings.append(
             "Git repository not detected yet; run "
             "`git init && uv run --no-sync nbstripout --install --attributes .gitattributes`."
@@ -408,9 +456,12 @@ def _run_env_setup(target: Path, result: ActionResult) -> None:
     )
     if nb_proc.returncode != 0:
         detail = (nb_proc.stderr or nb_proc.stdout).strip()
+        result.env_status.append("nbstripout install failed (see warning)")
         result.warnings.append(
             f"`nbstripout --install` failed (exit {nb_proc.returncode}): {detail}"
         )
+        return
+    result.env_status.append("nbstripout git filter installed")
 
 
 def init_project(
@@ -420,6 +471,7 @@ def init_project(
     project_name: str | None = None,
     sync: bool = True,
     force: bool = False,
+    on_status: Callable[[str], None] | None = None,
 ) -> ActionResult:
     """Initialize a DS project workspace in `target` for a single harness `tool`."""
     adapter = get_adapter(tool)
@@ -436,7 +488,11 @@ def init_project(
             "Run `sdd4ml update` to refresh managed files, or pass `--force` to re-initialize."
         )
 
-    result = ActionResult(tool=adapter.name, agent_dir=adapter.agent_dir)
+    result = ActionResult(
+        tool=adapter.name,
+        agent_dir=adapter.agent_dir,
+        instructions_file=adapter.instructions_file,
+    )
     desired = collect_managed_files(adapter)
     file_hashes: dict[str, str] = {}
 
@@ -454,7 +510,7 @@ def init_project(
             result.updated.append(rel)
         file_hashes[rel] = sha256_bytes(content)
 
-    agents_block_hash = _update_agents_md(
+    instructions_block_hash = _update_instructions_file(
         target,
         adapter,
         previous_block_hash=None,
@@ -465,20 +521,22 @@ def init_project(
     slug = sanitize_project_name(project_name or target.name)
     _scaffold_ds_files(target, adapter, slug, result)
     manifest_existed = manifest_path.exists()
-    _write_manifest(target, adapter, agents_block_hash, file_hashes)
+    _write_manifest(target, adapter, instructions_block_hash, file_hashes)
     if manifest_existed:
         result.updated.append(MANIFEST_NAME)
     else:
         result.created.append(MANIFEST_NAME)
 
     if sync:
-        _run_env_setup(target, result)
+        _run_env_setup(target, result, on_status=on_status)
+    else:
+        result.env_status.append("skipped (--no-sync)")
 
     return result
 
 
 def update_project(target: Path, *, force: bool = False) -> ActionResult:
-    """Refresh managed harness files and `AGENTS.md` block without clobbering user edits."""
+    """Refresh managed harness files and instructions block without clobbering user edits."""
     target = target.resolve()
     manifest = _load_manifest(target)
     adapter = get_adapter(str(manifest["tool"]))
@@ -492,13 +550,14 @@ def update_project(target: Path, *, force: bool = False) -> ActionResult:
         if isinstance(old_hashes_raw, dict)
         else {}
     )
-    prev_agents_hash = (
-        str(manifest["agents_md_block_hash"])
-        if isinstance(manifest.get("agents_md_block_hash"), str)
-        else None
-    )
+    raw_prev_hash = manifest.get("instructions_block_hash") or manifest.get("agents_md_block_hash")
+    prev_block_hash = str(raw_prev_hash) if isinstance(raw_prev_hash, str) else None
 
-    result = ActionResult(tool=adapter.name, agent_dir=adapter.agent_dir)
+    result = ActionResult(
+        tool=adapter.name,
+        agent_dir=adapter.agent_dir,
+        instructions_file=adapter.instructions_file,
+    )
     desired = collect_managed_files(adapter)
     new_hashes: dict[str, str] = {}
 
@@ -537,7 +596,7 @@ def update_project(target: Path, *, force: bool = False) -> ActionResult:
         new_hashes[rel] = sha256_bytes(content)
 
     for rel, recorded_hash in sorted(old_hashes.items()):
-        if rel in desired:
+        if rel in desired or rel == adapter.instructions_file:
             continue
         dest = target / rel
         if not dest.exists():
@@ -552,14 +611,14 @@ def update_project(target: Path, *, force: bool = False) -> ActionResult:
         dest.unlink()
         result.removed.append(rel)
 
-    agents_block_hash = _update_agents_md(
+    instructions_block_hash = _update_instructions_file(
         target,
         adapter,
-        previous_block_hash=prev_agents_hash,
+        previous_block_hash=prev_block_hash,
         force=force,
         result=result,
     )
-    _write_manifest(target, adapter, agents_block_hash, new_hashes)
+    _write_manifest(target, adapter, instructions_block_hash, new_hashes)
     return result
 
 
@@ -598,12 +657,11 @@ def _check_managed_integrity(
     target: Path, manifest: dict[str, object], adapter: HarnessAdapter, report: DoctorReport
 ) -> None:
     required_paths = [
-        "AGENTS.md",
+        adapter.instructions_file,
         "pyproject.toml",
         "jupytext.toml",
         ".gitattributes",
         adapter.hook_config_rel,
-        *(dest for dest, _ in adapter.extra_root_files),
         f"{adapter.agent_dir}/playbook/README.md",
         *(f"{adapter.agent_dir}/hooks/{h}" for h in CORE_HOOKS),
         *(f"{adapter.agent_dir}/tools/{t}" for t in CORE_TOOLS),

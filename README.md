@@ -33,11 +33,13 @@ uv tool install git+https://github.com/rodrigoparente/sdd4ml.git
 ```bash
 mkdir my-ds-project && cd my-ds-project
 git init
-sdd4ml init --tool claude    # Claude Code -> .claude/ + CLAUDE.md
+sdd4ml init claude    # Claude Code -> .claude/ + CLAUDE.md
 # or:
-sdd4ml init --tool agy       # Antigravity -> .agents/
+sdd4ml init agy       # Antigravity -> .agents/ + AGENTS.md
 uv run jupyter lab
 ```
+
+On first launch in Claude Code, you will see a standard workspace trust prompt because `.claude/settings.json` configures project hooks and `.claude/skills/` adds project skills — approving it once enables the guardrails for that repo.
 
 Open the repo in **Claude Code** or **Antigravity** and start in plain language (or `/<skill>`):
 - *"Let's brainstorm how to approach dataset X / problem Y"*
@@ -48,26 +50,28 @@ Open the repo in **Claude Code** or **Antigravity** and start in plain language 
 
 ## Commands & Options
 
-### `sdd4ml init [path]`
+### `sdd4ml init [claude|agy] [path]`
 
-Installs the framework for **one** harness and sets up the DS workspace (`AGENTS.md`, `pyproject.toml`, `jupytext.toml`, `.gitattributes`, `.gitignore`, `.venv`, and `nbstripout`). Safe on existing repos: preserves your existing `pyproject.toml`, `.gitignore`, and custom notes in `AGENTS.md`.
+Installs the framework for **one** harness and sets up the DS workspace (`CLAUDE.md` for `claude`, `AGENTS.md` for `agy`, plus `pyproject.toml`, `jupytext.toml`, `.gitattributes`, `.gitignore`, `.venv`, and `nbstripout`). Safe on existing repos: preserves your existing `pyproject.toml`, `.gitignore`, and custom notes in `CLAUDE.md` / `AGENTS.md`. By default, local harness files (`.claude/` + `CLAUDE.md` or `.agents/` + `AGENTS.md`), `.sdd4ml.json`, `.venv/`, caches, `data/`, and `models/` are added to `.gitignore` so AI tooling stays local (remove those entries if your team wants them tracked).
 
 | Option | What it does |
 |---|---|
+| `claude \| agy` | Which agent harness to install (`claude` → `.claude/` + `CLAUDE.md`, no `AGENTS.md`; `agy` → `.agents/` + `AGENTS.md`). Prompts interactively if omitted. Mixing harnesses in one repo is blocked. |
 | `path` | Target directory (defaults to `.`). |
-| `--tool claude \| agy` | Which agent harness to install (`claude` → `.claude/` + `CLAUDE.md`; `agy` → `.agents/`). Prompts interactively if omitted. Mixing harnesses in one repo is blocked. |
 | `--name NAME` | Project name written into `[project].name` in a newly created `pyproject.toml` (defaults to the folder name; ignored if `pyproject.toml` already exists). |
 | `--no-sync` | Write the files without running `uv sync` or `nbstripout --install`. |
 | `--force` | Re-initialize a repo that already uses the same harness, overwriting managed framework files. |
+| `-v`, `--verbose` | Show every created, updated, removed, and skipped file instead of the compact summary. |
 
 ### `sdd4ml update [path]`
 
-Refreshes a repo's framework files (skills, playbook, hooks, tools, and the managed section of `AGENTS.md`) from your **currently installed** `sdd4ml` version. Does **not** upgrade the `sdd4ml` package itself and never touches `pyproject.toml`, `specs/`, `src/`, or `notebooks/`.
+Refreshes a repo's framework files (skills, playbook, hooks, tools, and the managed section of `CLAUDE.md` / `AGENTS.md`) from your **currently installed** `sdd4ml` version. Does **not** upgrade the `sdd4ml` package itself and never touches `pyproject.toml`, `specs/`, `src/`, or `notebooks/`.
 
 | Option | What it does |
 |---|---|
 | `path` | Target directory (defaults to `.`). |
 | `--force` | Overwrite framework files you edited locally (by default, locally modified files are skipped with a warning). |
+| `-v`, `--verbose` | Show every created, updated, removed, and skipped file. |
 
 ### `sdd4ml doctor [path]`
 
@@ -96,7 +100,7 @@ uv tool install --editable /path/to/sdd4ml
 
 ## Inside the Framework
 
-- **Stage-gated workflow (`AGENTS.md`):** Optional `brainstorm` → human-approved `spec` → scoped `code` ↔ user-executed **Run** (agent inspects fresh outputs and figures) → `closeout` (updates evergreen `specs/context.md`).
+- **Stage-gated workflow (`CLAUDE.md` / `AGENTS.md`):** Optional `brainstorm` → human-approved `spec` → scoped `code` ↔ user-executed **Run** (agent inspects fresh outputs and figures) → `closeout` (updates evergreen `specs/context.md`).
 - **Git-friendly notebooks:** Agents edit percent-format Python files in `notebooks/py/<NN-name>.py`, synced via [Jupytext](https://jupytext.readthedocs.io/) to `notebooks/<NN-name>.ipynb`. [`nbstripout`](https://github.com/kynan/nbstripout) strips outputs on commit while keeping executed outputs readable via `nb_summary.py`.
 - **Built-in guardrails:** Hooks block `.env*`, `~/.ssh`, and raw `.ipynb` edits, run Ruff/Jupytext/spec checks after edits, and surface open specs on session start. Static AST checks catch `.merge()` without `validate=`, `merge_asof()` without `direction="backward"`, silent `except`, unseeded `sample`/`train_test_split`, and wall-clock calls in `src/`.
 

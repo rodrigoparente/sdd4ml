@@ -29,4 +29,4 @@ Write a focused, decision-first memo from verified outputs in `docs/reports/<NN-
 
 ## Handoff
 
-Share the TL;DR verdict, key observations, and report path, and note that `.docx` export is available on request. Ask whether to iterate or close out; close out per `AGENTS.md` only once the user confirms the spec is finished, then stop.
+Share the TL;DR verdict, key observations, and report path, and note that `.docx` export is available on request. Ask whether to iterate or close out; close out per `{{INSTRUCTIONS_FILE}}` only once the user confirms the spec is finished, then stop.

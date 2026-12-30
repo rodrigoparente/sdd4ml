@@ -165,7 +165,13 @@ def _assert_hook_config(proj: Path, tool: str, agent_root: Path) -> None:
         assert (agent_root / handler["command"].split()[1]).is_file()
 
 
-def _assert_doc_refs(proj: Path, skills_root: Path, docs: list[Path], other_dir: str) -> None:
+def _assert_doc_refs(
+    proj: Path,
+    skills_root: Path,
+    docs: list[Path],
+    other_dir: str,
+    other_instructions_file: str,
+) -> None:
     root_ref_re = re.compile(r"`(\.(?:agents|claude)/[^`<>*\s]+)`")
     local_ref_re = re.compile(r"`((?:assets|references|scripts)/[^`<>*\s]+)`")
     unresolved_re = re.compile(r"\{\{[A-Z_]+\}\}")
@@ -174,6 +180,9 @@ def _assert_doc_refs(proj: Path, skills_root: Path, docs: list[Path], other_dir:
         text = doc.read_text(encoding="utf-8")
         assert not unresolved_re.search(text), f"Unresolved placeholder in {doc}"
         assert other_dir not in text, f"Cross-harness leak `{other_dir}` in {doc}"
+        assert other_instructions_file not in text, (
+            f"Cross-harness leak `{other_instructions_file}` in {doc}"
+        )
         for token in STALE_TOKENS:
             assert token not in text, f"Stale ref `{token}` in {doc}"
         for raw_ref in root_ref_re.findall(text):
@@ -187,11 +196,19 @@ def _assert_doc_refs(proj: Path, skills_root: Path, docs: list[Path], other_dir:
 
 
 @pytest.mark.parametrize(
-    "tool,agent_dir,other_dir",
-    [("claude", ".claude", ".agents"), ("agy", ".agents", ".claude")],
+    "tool,agent_dir,other_dir,instructions_file,other_instructions_file",
+    [
+        ("claude", ".claude", ".agents", "CLAUDE.md", "AGENTS.md"),
+        ("agy", ".agents", ".claude", "AGENTS.md", "CLAUDE.md"),
+    ],
 )
 def test_rendered_project_refs_no_stale_tokens_and_no_cross_harness_leak(
-    tmp_path: Path, tool: str, agent_dir: str, other_dir: str
+    tmp_path: Path,
+    tool: str,
+    agent_dir: str,
+    other_dir: str,
+    instructions_file: str,
+    other_instructions_file: str,
 ) -> None:
     proj = tmp_path / f"proj-{tool}"
     scaffold.init_project(proj, tool, sync=False)
@@ -199,19 +216,20 @@ def test_rendered_project_refs_no_stale_tokens_and_no_cross_harness_leak(
     skills_root = agent_root / "skills"
     playbook_root = agent_root / "playbook"
 
+    assert (proj / instructions_file).is_file()
+    assert not (proj / other_instructions_file).exists()
+
     _assert_hook_config(proj, tool, agent_root)
 
     docs = [
-        proj / "AGENTS.md",
+        proj / instructions_file,
         playbook_root / "README.md",
         *sorted((playbook_root / "references").glob("*.md")),
         *sorted(skills_root.glob("*/SKILL.md")),
         *sorted(skills_root.glob("*/references/*.md")),
         *sorted(skills_root.glob("*/assets/*.md")),
     ]
-    if tool == "claude":
-        docs.append(proj / "CLAUDE.md")
-    _assert_doc_refs(proj, skills_root, docs, other_dir)
+    _assert_doc_refs(proj, skills_root, docs, other_dir, other_instructions_file)
 
     unresolved_re = re.compile(r"\{\{[A-Z_]+\}\}")
     for py_file in sorted(agent_root.rglob("*.py")):
