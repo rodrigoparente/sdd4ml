@@ -31,6 +31,7 @@ from .geometry import (
     WIDTH,
     H,
     W,
+    bars_band_h,
     build_labeled_block_paras,
     callout_header_metrics,
     code_header_h,
@@ -773,6 +774,20 @@ def _render_combo(
         _render_companion(
             slide, d, x, y + th + 0.24, w, max(0.80, h - th - 0.24), ctx, max_sz=14.5, sp=9.0
         )
+    elif "bars" in d:
+        bh_bars = bars_band_h(d["bars"], h * 0.62)
+        bars(slide, d["bars"], x, y, w, bh_bars, ctx)
+        _render_companion(
+            slide,
+            d,
+            x,
+            y + bh_bars + 0.24,
+            w,
+            max(0.80, h - bh_bars - 0.24),
+            ctx,
+            max_sz=14.5,
+            sp=9.0,
+        )
 
 
 def _render_callout_slide(
@@ -926,7 +941,7 @@ def _add_content_slide(
     body_bottom = add_footnote(s, d.get("footnote"), LEFT, WIDTH, ctx)
     bh = max(1.0, body_bottom - top_y)
     has_companion = "bullets" in d or "text" in d
-    if has_companion and any(k in d for k in ("image", "code", "stats", "table")):
+    if has_companion and any(k in d for k in ("image", "code", "stats", "table", "bars")):
         _render_combo(s, d, base, LEFT, top_y, WIDTH, bh, ctx)
     else:
         for key, fn in RENDERERS.items():

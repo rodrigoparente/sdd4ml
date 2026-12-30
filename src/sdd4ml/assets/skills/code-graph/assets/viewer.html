@@ -235,7 +235,7 @@ FLOWS.forEach((f) => f.nodes.forEach((n) => { NODE[n.id] = { f, n }; }));
 const TINT = Object.fromEntries(FILES.map((f, i) => [f.path, "mod-t" + (i % 6)]));
 const KIND = { dag: "DAG", notebook: "Notebook", api: "API", cli: "CLI", script: "Script" };
 const FAMILIES = [["DAGs", ["dag"]], ["Notebooks", ["notebook"]], ["APIs / CLIs", ["api", "cli"]], ["Scripts", ["script"]]];
-const st = { ext: false, all: false, q: "", pin: null, cur: { t: "overview", id: "" } };
+const st = { ext: false, all: false, blast: false, q: "", pin: null, cur: { t: "overview", id: "" } };
 let fitMap = null, clearPin = null;
 const $ = (id) => document.getElementById(id);
 const base = (p) => p.split("/").pop();
@@ -304,6 +304,7 @@ function route() {
   try { id = i < 0 ? "" : decodeURIComponent(r.slice(i + 1)); } catch (_) { id = ""; }
   st.cur = { t: (i < 0 ? r : r.slice(0, i)) || "overview", id };
   st.pin = null;
+  st.blast = false;
   st.q = "";
   $("search").value = "";
   $("sidebar").classList.remove("open");
@@ -547,11 +548,42 @@ function overview(m) {
   svg.addEventListener("click", () => { if (!pz.moved()) pin(null); });
   svg.addEventListener("dblclick", (ev) => { if (ev.target === svg) pz.fit(); });
 
+  function collectBlast(start) {
+    const up = new Set([start]), down = new Set([start]), es = new Set();
+    const walk = (visited, stepFn) => {
+      const q = [start];
+      while (q.length) {
+        const cur = q.shift();
+        edges.forEach((e) => {
+          const nxt = stepFn(e, cur);
+          if (nxt) {
+            es.add(e);
+            if (!visited.has(nxt)) { visited.add(nxt); q.push(nxt); }
+          }
+        });
+      }
+    };
+    walk(up, (e, cur) => (e.t === cur ? e.s : null));
+    walk(down, (e, cur) => (e.s === cur ? e.t : null));
+    const bs = new Set([...up, ...down]);
+    return { bs, es, upCount: up.size - 1, downCount: down.size - 1 };
+  }
+
   function pin(p) {
+    if (!p) st.blast = false;
     st.pin = p;
-    const bs = new Set(), es = new Set();
+    let bs = new Set(), es = new Set(), blastNote = "";
     if (p && p.k === "edge") { bs.add(p.e.s); bs.add(p.e.t); es.add(p.e); }
-    if (p && p.k === "file") { bs.add(p.p); edges.forEach((e) => { if (e.s === p.p || e.t === p.p) { es.add(e); bs.add(e.s); bs.add(e.t); } }); }
+    if (p && p.k === "file") {
+      if (st.blast) {
+        const res = collectBlast(p.p);
+        bs = res.bs; es = res.es;
+        blastNote = res.upCount + " upstream · " + res.downCount + " downstream (transitive)";
+      } else {
+        bs.add(p.p);
+        edges.forEach((e) => { if (e.s === p.p || e.t === p.p) { es.add(e); bs.add(e.s); bs.add(e.t); } });
+      }
+    }
     Object.keys(bEls).forEach((k) => { bEls[k].classList.toggle("dim", Boolean(p) && !bs.has(k)); bEls[k].classList.toggle("sel", Boolean(p) && p.k === "file" && p.p === k); });
     eEls.forEach((x) => {
       const on = es.has(x.e);
@@ -574,10 +606,12 @@ function overview(m) {
     } else {
       const f = FILE[p.p];
       card.append(h("h3", "", base(p.p)), h("div", "line-num", p.p + " · " + f.symbol_ids.length + " functions"));
+      if (blastNote) card.append(h("div", "line-num", blastNote));
       sec("Entrypoints", (entry[p.p] || []).map((fl) => { const l = btn("ov-link", KIND[fl.kind] + " · " + flowName(fl), () => go("flow", fl.id)); return l; }));
       sec("Calls into", edges.filter((e) => e.s === p.p).map((e) => { const r = h("div", "ov-row"); r.append(btn("ov-link", e.t, () => go("module", e.t)), fns(e)); return r; }));
       sec("Called from", edges.filter((e) => e.t === p.p).map((e) => { const r = h("div", "ov-row"); r.append(btn("ov-link", e.s, () => go("module", e.s)), fns(e)); return r; }));
       acts.append(btn("btn sm", "Open module", () => go("module", p.p)));
+      acts.append(btn("btn sm" + (st.blast ? " on" : ""), st.blast ? "Blast radius: ON" : "Blast radius", () => { st.blast = !st.blast; pin(p); }));
     }
     acts.append(btn("btn sm", "Clear", () => pin(null)));
     card.append(acts);

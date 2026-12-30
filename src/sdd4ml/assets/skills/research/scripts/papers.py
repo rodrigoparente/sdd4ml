@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shlex
 import sys
 import urllib.error
@@ -23,8 +24,11 @@ ATOM = "{http://www.w3.org/2005/Atom}"
 ARXIV_PREFIXES = ("ti:", "au:", "abs:", "cat:", "all:", "co:", "jr:", "rn:", "id:")
 
 
-def get(url: str) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "research-skill"})
+def get(url: str, extra_headers: dict[str, str] | None = None) -> bytes:
+    headers = {"User-Agent": "research-skill"}
+    if extra_headers:
+        headers.update(extra_headers)
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=30) as r:
         return r.read()
 
@@ -73,7 +77,9 @@ def _format_arxiv_query(query: str) -> str:
 def search_s2(query: str, limit: int) -> None:
     fields = "title,year,authors,citationCount,externalIds,abstract,url"
     params = urllib.parse.urlencode({"query": query, "limit": limit, "fields": fields})
-    data = json.loads(get(f"{S2}?{params}")).get("data") or []
+    api_key = os.environ.get("S2_API_KEY", "").strip()
+    headers = {"x-api-key": api_key} if api_key else None
+    data = json.loads(get(f"{S2}?{params}", extra_headers=headers)).get("data") or []
     if not data:
         print("No papers found.")
         return

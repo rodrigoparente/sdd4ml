@@ -65,10 +65,12 @@ ALLOWED_COMBOS = (
     {"code", "bullets"},
     {"stats", "bullets"},
     {"table", "bullets"},
+    {"bars", "bullets"},
     {"image", "text"},
     {"code", "text"},
     {"stats", "text"},
     {"table", "text"},
+    {"bars", "text"},
 )
 LIMITS: dict[str, tuple[int, str]] = {
     "stats": (4, "stats"),
@@ -617,6 +619,14 @@ def stats_band_h(items: list[dict[str, Any]], w: float, h: float, ctx: SlideCont
         delta_h = 0.28 if it.get("delta") else 0.0
         max_h = max(max_h, v_sz / 72.0 * 1.08 + 0.14 + lbl_h + delta_h + 0.16)
     return min(max(1.35, max_h), min(2.25, h * 0.44))
+
+
+def bars_band_h(items: list[dict[str, Any]], max_h: float) -> float:
+    n = len(items)
+    if n == 0:
+        return 0.0
+    row_h = min(0.62, max_h / n)
+    return min(max_h, 0.08 + n * row_h + 0.06)
 
 
 def grid_geom(n: int, w: float, h: float) -> tuple[int, int, float, float, float, float]:

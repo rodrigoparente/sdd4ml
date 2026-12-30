@@ -34,6 +34,8 @@ class HookContext:
     raw_tool_input: dict[str, Any] = field(default_factory=dict)
     tool_error: str = ""
     parse_error: bool = False
+    tool_name: str = ""
+    command: str = ""
 
     def __post_init__(self) -> None:
         self.root = self.root.resolve()
@@ -155,6 +157,8 @@ def parse_payload(fmt: str = "claude") -> HookContext:
         tool_call = data.get("toolCall")
         raw_args = tool_call.get("args") if isinstance(tool_call, dict) else None
         raw_input = raw_args if isinstance(raw_args, dict) else {}
+        tool_name = str(tool_call.get("name") or "") if isinstance(tool_call, dict) else ""
+        command = _extract_path(raw_input, "CommandLine", "command")
         file_path = _extract_path(
             raw_input,
             "Path",
@@ -170,6 +174,8 @@ def parse_payload(fmt: str = "claude") -> HookContext:
     else:
         tool_input = data.get("tool_input")
         raw_input = tool_input if isinstance(tool_input, dict) else {}
+        tool_name = str(data.get("tool_name") or "")
+        command = _extract_path(raw_input, "command")
         file_path = _extract_path(raw_input, "file_path", "notebook_path", "path")
         tool_error = ""
 
@@ -178,6 +184,8 @@ def parse_payload(fmt: str = "claude") -> HookContext:
         file_path=file_path,
         raw_tool_input=raw_input,
         tool_error=tool_error,
+        tool_name=tool_name,
+        command=command,
     )
 
 
@@ -230,12 +238,35 @@ def _run_ruff_subcmd(
         return None
 
 
-def run_ruff(root: Path, target: str, ruff_exe: str | None = None) -> tuple[bool, list[str]]:
-    """Run ruff check --fix and format. Return `(fatal_format_error, errors)`."""
+def run_ruff(
+    root: Path,
+    target: str,
+    ruff_exe: str | None = None,
+    *,
+    check_only: bool = False,
+) -> tuple[bool, list[str]]:
+    """Run ruff check/format (or read-only checks). Return `(fatal_format_error, errors)`."""
     exe = ruff_exe or find_project_tool(root, "ruff")
     if exe is None:
         return False, ["ruff is not installed (run `uv sync`)."]
     cache_flags = () if os.access(root, os.W_OK) else ("--no-cache",)
+    if check_only:
+        chk = _run_ruff_subcmd((exe, "check", "--quiet", *cache_flags, target), root)
+        if chk is None:
+            return True, ["ruff check timed out after 30s."]
+        fmt = _run_ruff_subcmd((exe, "format", "--check", "--quiet", *cache_flags, target), root)
+        if fmt is None:
+            return True, ["ruff format --check timed out after 30s."]
+        errs: list[str] = []
+        if chk.returncode != 0:
+            out = join_streams(chk.stdout, chk.stderr)
+            errs.append(f"ruff check:\n{out}" if out else "ruff check failed.")
+        if fmt.returncode != 0:
+            out = join_streams(fmt.stderr, fmt.stdout)
+            errs.append(
+                f"ruff format --check:\n{out}" if out else "ruff format --check: needs formatting."
+            )
+        return False, errs
     chk = _run_ruff_subcmd(
         (exe, "check", "--fix", "--unfixable", "F401", "--quiet", *cache_flags, target), root
     )

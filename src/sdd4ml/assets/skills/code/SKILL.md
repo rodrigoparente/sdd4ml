@@ -25,7 +25,9 @@ Implement or fix code for `specs/<NN-name>.md` cleanly, reproducibly, and strict
    - *Bug fixes:* reproduce first via a focused `pytest` or isolated check on small inputs (if reproducing requires running a full project entrypoint, hand off as `user run` per `{{INSTRUCTIONS_FILE}}`); fix the root cause (no blanket `fillna(0)` / `dropna()` patches); add a regression test when practical.
    - *AST checks:* `{{AGENT_DIR}}/hooks/post_edit.py` runs Ruff and `{{AGENT_DIR}}/tools/ast_checks.py` automatically on edits; suppress genuine non-pandas or intentional logging-timestamp false positives inline with `# ast-checks: ignore`.
 
-3. **Verify proportionally to `## Checks`.** Add or update focused tests in `tests/test_<name>.py` (for `src/`) and inline `assert`s (for notebooks) tied directly to `## Checks`.
+3. **Verify proportionally to `## Checks`.** Separate **code-logic verification** from **notebook tripwires**:
+   - *Code logic (`src/` + `tests/test_<name>.py`):* test anti-leakage perturbation, scope-before-transform, boundary/null handling, determinism, monotonicity, and idempotency via agent-runnable `pytest` on pure functions in `src/`.
+   - *Notebooks (`notebooks/py/<NN-name>.py`):* keep only 3–5 lightweight inline `assert`s strictly on external/real-data assumptions that can fail silently — never tautological asserts or unit-test suites inside notebooks.
 
 4. **Follow the spec; do not edit it.** If an assumption or contract breaks (missing column, anomaly, better approach), stop and propose the exact spec edit per `{{INSTRUCTIONS_FILE}}`. If it invalidates the direction itself, suggest `/brainstorm`.
 

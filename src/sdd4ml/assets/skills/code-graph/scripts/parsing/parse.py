@@ -147,6 +147,7 @@ class _SymbolCollector:
                 parent_symbol_id=effective_pid,
                 self_param=self_p,
                 decorators=decorators,
+                decorator_nodes=list(fn.decorator_list),
                 returns_self=is_method and _returns_self(fn, self_p),
                 var_classes=calls.var_classes,
                 var_types={**param_types, **calls.var_types},

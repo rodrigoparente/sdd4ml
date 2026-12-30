@@ -103,6 +103,7 @@ class Symbol:
     # Resolution-only state.
     self_param: str = field(default="", metadata=INTERNAL)
     decorators: list[str] = field(default_factory=list, metadata=INTERNAL)
+    decorator_nodes: list[ast.expr] = field(default_factory=list, metadata=INTERNAL)
     returns_self: bool = field(default=False, metadata=INTERNAL)
     var_classes: dict[str, ast.expr] = field(default_factory=dict, metadata=INTERNAL)
     var_types: dict[str, ast.expr] = field(default_factory=dict, metadata=INTERNAL)

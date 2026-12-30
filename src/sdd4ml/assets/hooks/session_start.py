@@ -50,7 +50,7 @@ def _toolchain_warnings(root: Path) -> list[str]:
     if (root / ".git").exists() and git_exe and not _has_nbstripout_filter(root, git_exe):
         warnings.append(
             "Warning: `nbstripout` git filter is not configured; "
-            "run `uv run nbstripout --install --attributes .gitattributes`."
+            "run `uv run --no-sync nbstripout --install --attributes .gitattributes`."
         )
     return warnings
 

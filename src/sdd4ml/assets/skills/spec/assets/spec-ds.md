@@ -23,7 +23,7 @@ N/A. Size to the decisions carried (e.g., focused EDA ≈ 2/3–1 page; model/ex
 
 ## Approach
 Ordered steps, each traced to a hypothesis:
-1. **<Question this step answers>** *(H# · intent: <decision it informs>)* — <method, denominator/scope, parameters, and the table/figure/test that shows it worked>.
+1. **<Question this step answers>** *(H# · intent: <decision it informs>)* — <method, denominator/scope, parameters, and the table, figure, or artifact it produces>.
 2. ...
 *(When exploring data: bounded follow-up on structural anomalies is in scope if strictly within the discovery split.)*
 
@@ -31,7 +31,7 @@ Ordered steps, each traced to a hypothesis:
 - **Open validations:** *(omit owner buckets if solo)* *Stakeholders/Product:* ... · *Data/Engineering:* ...
 
 ## Checks
-Definition of done as `what must be true · where · how verified`; include only groups that apply:
+Definition of done as `what must be true · where · how verified` (~3–6 load-bearing checks total; route code-logic tests like future-target perturbation, null/boundary handling, and determinism to `pytest` on `src/`, and keep notebook `assert`s to real-data tripwires):
 - **Data & leakage:** `<joins preserve grain & values; future-target perturbation test passes>` · `<location>` · `<assert / pytest>`
 - **Behavioral & robustness:** *(when a model or score drives decisions)* `<monotonicity, invariance, lag, cold-start, determinism>` · `<location>` · `<pytest / user run>`
 - **Deliverables & acceptance:** `<beats baseline on ruler with CI; artifact/table/figure exists with expected schema>` · `<location>` · `<user run>`

@@ -556,3 +556,100 @@ def test_render_markdown_byte_identical_reruns(tmp_path: Path) -> None:
         )
     assert (out1 / "proj.md").read_bytes() == (out2 / "proj.md").read_bytes()
     assert (out1 / "proj.html").read_bytes() == (out2 / "proj.html").read_bytes()
+
+
+def test_decorated_adapter_route_paths_cli_names_and_shared_router(tmp_path: Path) -> None:
+    from adapters.decorated import DecoratedAdapter
+
+    parsed, ctx = _parse_project(
+        tmp_path,
+        {
+            "src/api.py": (
+                "from fastapi import FastAPI\n"
+                "app = FastAPI()\n"
+                '@app.get("/health")\n'
+                "def health():\n"
+                "    return {'ok': True}\n"
+            ),
+            "src/routes.py": (
+                "from .app import router\n"
+                '@router.post("/score")\n'
+                "def score():\n"
+                "    return {'s': 1}\n"
+            ),
+            "src/cli_app.py": (
+                "import typer\n"
+                "cli = typer.Typer()\n"
+                '@cli.command("train")\n'
+                "def run_train():\n"
+                "    return 0\n"
+            ),
+        },
+    )
+    adapter = DecoratedAdapter()
+    badges = {
+        flow.title: flow.nodes[0].badge
+        for pf in parsed
+        if adapter.matches(pf)
+        for flow in adapter.extract(pf, ctx)
+    }
+    assert badges["src.api.health"] == "GET /health"
+    assert badges["src.routes.score"] == "POST /score"
+    assert badges["src.cli_app.run_train"] == "CLI train"
+
+
+def test_render_markdown_multi_flow_deps_and_pure_library(tmp_path: Path) -> None:
+    # Multi-flow project: All flows + Module dependencies + Shared symbols.
+    lib_root = tmp_path / "multi"
+    for rel, content in {
+        "src/core.py": "def shared():\n    return 1\n",
+        "src/job_a.py": (
+            "from src.core import shared\ndef main():\n    shared()\nif __name__ == '__main__':\n    main()\n"
+        ),
+        "src/job_b.py": (
+            "from src.core import shared\ndef main():\n    shared()\nif __name__ == '__main__':\n    main()\n"
+        ),
+    }.items():
+        fp = lib_root / rel
+        fp.parent.mkdir(parents=True, exist_ok=True)
+        fp.write_text(content, encoding="utf-8")
+    out_dir = tmp_path / "out_multi"
+    args = build_parser().parse_args(
+        ["--root", str(lib_root), "--out-dir", str(out_dir), "--name", "multi"]
+    )
+    run_pipeline(args, cwd=lib_root)
+    md = (out_dir / "multi.md").read_text(encoding="utf-8")
+    assert "## All flows" in md
+    assert "## Module dependencies" in md
+    assert "flowchart LR" in md
+    assert "## Shared symbols (blast radius)" in md
+    assert "src.core.shared" in md
+    _assert_gfm_tables_valid(md)
+
+    # Pure library repo (0 execution flows) still emits deps + shared symbols.
+    pure_root = tmp_path / "pure"
+    for rel, content in {
+        "lib/base.py": "def calc():\n    return 1\n",
+        "lib/use.py": "from lib.base import calc\ndef run():\n    return calc()\n",
+    }.items():
+        fp = pure_root / rel
+        fp.parent.mkdir(parents=True, exist_ok=True)
+        fp.write_text(content, encoding="utf-8")
+    out_pure = tmp_path / "out_pure"
+    args_pure = build_parser().parse_args(
+        ["--root", str(pure_root), "--out-dir", str(out_pure), "--name", "pure"]
+    )
+    run_pipeline(args_pure, cwd=pure_root)
+    pure_md = (out_pure / "pure.md").read_text(encoding="utf-8")
+    assert "No execution flows found." in pure_md
+    assert "## Module dependencies" in pure_md
+    assert "## Shared symbols (blast radius)" in pure_md
+    _assert_gfm_tables_valid(pure_md)
+
+
+def test_viewer_html_has_blast_radius_toggle() -> None:
+    viewer = (ASSETS_DIR / "skills" / "code-graph" / "assets" / "viewer.html").read_text(
+        encoding="utf-8"
+    )
+    assert "Blast radius" in viewer
+    assert "collectBlast" in viewer

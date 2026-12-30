@@ -2,7 +2,7 @@
 
 Single canonical source of DS and MLE standards consulted inside active workflow stages (`brainstorm`, `spec`, `code`, `review`, `report`). It lives outside `skills/` so no agent invokes it standalone.
 
-Consult whichever cards apply to the live task (typically 1–3; skip cards that don't fit). Treat each card's `## Spec & Checks` as a rigor floor — add task-specific engineering or domain checks as needed. Never run standalone, replace a workflow skill, add a handoff, or override `specs/<NN-name>.md` or execution boundaries. Each card follows the same three sections: `Key Questions` (`brainstorm`), `Standards & Traps` (`code`/`review`/`report`), and `Spec & Checks` (`spec`).
+Consult whichever cards apply to the live task (typically 1–3; skip cards that don't fit). Use each card's `## Spec & Checks` as a risk-proportional blind-spot checklist — select the load-bearing invariants whose silent failure would invalidate the current stage, skip redundant checks already enforced by libraries or tests, and add task-specific domain checks as needed. Never run standalone, replace a workflow skill, add a handoff, or override `specs/<NN-name>.md` or execution boundaries. Each card follows the same three sections: `Key Questions` (`brainstorm`), `Standards & Traps` (`code`/`review`/`report`), and `Spec & Checks` (`spec`).
 
 | Card | Load when working on… | Typical stages |
 |---|---|---|

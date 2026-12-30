@@ -67,6 +67,9 @@ def test_init_claude_single_harness_layout(tmp_path: Path) -> None:
     assert settings["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] >= 10
     assert settings["hooks"]["SessionStart"][0]["hooks"][0]["timeout"] >= 15
     assert settings["hooks"]["PostToolUse"][0]["hooks"][0]["timeout"] >= 90
+    pre_matcher = settings["hooks"]["PreToolUse"][0]["matcher"]
+    assert "Glob" in pre_matcher
+    assert "Bash" in pre_matcher
 
     for name in scaffold.CORE_HOOKS:
         assert (proj / ".claude" / "hooks" / name).is_file()
@@ -130,6 +133,7 @@ def test_init_agy_single_harness_layout(tmp_path: Path) -> None:
     assert cfg["PreToolUse"][0]["hooks"][0]["timeout"] >= 10
     assert cfg["SessionStart"][0]["timeout"] >= 15
     assert cfg["PostToolUse"][0]["hooks"][0]["timeout"] >= 90
+    assert "run_command" in cfg["PreToolUse"][0]["matcher"]
 
     for name in scaffold.CORE_SKILLS:
         assert (proj / ".agents" / "skills" / name / "SKILL.md").is_file()

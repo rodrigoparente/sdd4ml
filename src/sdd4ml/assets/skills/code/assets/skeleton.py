@@ -4,13 +4,11 @@
 # **Spec:** specs/<NN-name>.md · **Split & quarantine:** discovery vs. validation/holdout scope
 
 # %%
-# Uncomment if running this notebook standalone outside the project venv:
-# # %pip install -q
-# Add third-party packages imported below, e.g.: pandas numpy matplotlib
-
-# %%
 import sys
 from pathlib import Path
+
+# Optional for standalone sharing outside `uv`:
+# # %pip install -q pandas numpy matplotlib
 
 ROOT = next(
     (p for p in [Path.cwd(), *Path.cwd().parents] if (p / "pyproject.toml").exists()),
@@ -31,43 +29,23 @@ DATA = ROOT / "data"
 FIGURES = ROOT / "docs" / "figures"
 # MODELS = ROOT / "models"
 # SEED = 42
-# Add spec parameters and split cutoffs here
 # FIGURES.mkdir(parents=True, exist_ok=True)
 # MODELS.mkdir(parents=True, exist_ok=True)  # always use MODELS / ..., never "models/..."
 
 # %% [markdown]
-# ## Shared Helpers & Evaluation Ruler
-# Pure helper functions reused across every baseline and candidate so all comparisons share the
-# exact same units, denominators, decision/tie-break rules (where applicable), and uncertainty method.
+# ## 1. <Question from spec>
+# **Question (`H#`):** State the concrete question, split scope, denominator, and what signal or
+# failure mode to inspect once executed. Keep zero pre-baked conclusions before run.
 
 # %%
-# Define shared scoring/metric/bootstrap/transform helpers (or import from `src.*` if shared across files)
+# One logical step (~10–35 lines). Use real-data tripwire asserts only where silent failure is
+# possible; put reusable logic and perturbation/edge-case tests in `src/` + `tests/` (`pytest`).
+# Save any figure to `FIGURES / f"{NAME}_<what>.png"` before `plt.show()`.
 
 # %% [markdown]
-# ## 1. Do the raw inputs satisfy the grain and join contracts?
-# **Question (Data & Quarantine):** Do keys match 1-to-1 / many-to-1 without silent duplication,
-# missing links, or target leakage across splits?
-# **Denominator & scope:** Full input inventory vs. locked discovery/dev split; verify structural
-# nulls vs. true missingness before proceeding.
+# ## Summary & Persisted Outputs
+# Side-by-side results with raw counts and denominators. Verified interpretations belong post-run
+# (in chat, markdown-only annotation, or `report`).
 
 # %%
-# Load inputs from `DATA / ...`, run `merge(..., validate=...)`, assert grain/key/split checks, and display(...) schema summary
-
-# %% [markdown]
-# ## 2. <Question from spec>
-# **Question (`H#`):** State the concrete question from `specs/<NN-name>.md` (plus a 1-line
-# intuition or mini-case if introducing a formula/transform).
-# **Scope & limits:** Name the exact split, denominator, and what signal or failure mode to check
-# once executed (what this check can and cannot prove). Keep zero pre-baked conclusions before run.
-
-# %%
-# Implement one logical step/diagnostic, run assertions, and display(...) a rounded table or save figure before plt.show()
-
-# %% [markdown]
-# ## 3. Summary & Persisted Outputs
-# Side-by-side comparison against the spec's `Evaluation ruler` and `## Checks`, plus persisted
-# artifacts (`FIGURES / f"{NAME}_<what>.png"`, `MODELS / ...`). Verified interpretations and
-# post-run synthesis belong post-run (in chat, markdown-only annotation, or `report`).
-
-# %%
-# Build rounded summary DataFrame with raw counts + denominators, call display(...), and persist outputs
+# Build rounded summary DataFrame, call display(...), and persist outputs

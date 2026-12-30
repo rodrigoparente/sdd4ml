@@ -18,10 +18,13 @@ Give each `section` divider a one-line `subtitle` (the question that section ans
 
 ## One idea per slide
 
-- **Title = clear topic label:** State *what the slide shows* in 2–6 words (1 line preferred, 2 max)—neither filler commentary nor a vague single word.
-  - Good: *"How Scaled Dot-Product Attention Works"*, *"Accuracy by Title Length"*, *"Staged Rollout Plan"*
-  - Bad: *"Each step transforms the vector slightly"* (filler commentary) or *"Results"* (too vague)
-- **One focal layout per slide:** Pick the single component that conveys the idea best, or pair concise `bullets` or a 1–2 line `text` takeaway with `image`, `code`, `stats`, or `table`.
+- **Goal-matched titles:**
+  - **Assertion / Action titles** (`executive decision`, `project update`, and empirical results/trade-off slides): concise takeaway claim (≤12 words, 1–2 lines) so reading only the titles communicates the storyline; put scope, denominators, and split details in `subtitle`.
+    - Good: *"Short titles drive most of the +8.0 pts lift"*, *"A 10% shadow test de-risks missing photos"*
+  - **Topic / question labels** (2–6 words): use for `study / teaching`, `section` dividers, or pure mechanism/architecture walkthroughs.
+    - Good: *"How Scaled Dot-Product Attention Works"*, *"Multimodal Embedding Pipeline"*
+  - Avoid vague single words (*"Results"*) or filler commentary (*"Each step transforms the vector slightly"*).
+- **One focal layout per slide:** Pick the single component that conveys the idea best, or pair concise `bullets` or a 1–2 line `text` takeaway with `image`, `code`, `stats`, `table`, or `bars`.
 - **Two ideas means two slides:** Build complex concepts or algorithms across consecutive slides, one step at a time.
 - **Scannable slides; fluid prose in notes:** Slides carry visuals, structured comparisons, crisp bullets, or a single 1–2 line takeaway—never multi-paragraph prose walls. Vary layouts across slides (mix visuals, `flow`, `grid`, `compare`, `stats`, `statement`, `bullets`, `numbered`, and short `text`) so no deck turns into a monotonous bullet stack. Put the connected *how*, intuition, examples, and transitions into `notes`.
 
@@ -32,7 +35,7 @@ For field syntax, limits, and counts for each layout (`bullets`, `numbered`, `te
 - **Vary visual rhythm:** Avoid back-to-back identical layouts; weave in 1–2 pacing beats (`"emphasis": "soft"` or `"accent"`, `statement`, or split `callout`) without jarring color jumps.
 - **Keep sibling items uniform:** Columns in `compare`, cards in `grid`, steps in `flow`, and KPIs in `stats` share one clean palette—signal status with headings, `subtitle`, `phase`, or `tag` labels rather than extra colors (`bars` keeps optional `"highlight": true`; `code` keeps `"tone"`).
 - **Anchor visuals concisely:** Pair charts, tables, KPI strips, or code blocks with 2–3 crisp bullets or a single 1–2 line takeaway stating what to notice and why it matters. Keep bullets, cards, and companion text to 1–2 lines each and keep code lines concise so they don't wrap.
-- **Reuse repo figures:** Prefer saved figures (e.g., `docs/figures/`) whenever they carry the idea better than text or tables.
+- **Reuse repo figures & keep charts legible:** Prefer saved figures (e.g., `docs/figures/`) whenever they carry the idea better than text or tables. Ensure source axis/tick fonts are ≥11pt so labels remain crisp at slide scale; mute non-focus series in neutral gray and highlight the focal series with the deck accent.
 
 ## Notes (presenter or study)
 

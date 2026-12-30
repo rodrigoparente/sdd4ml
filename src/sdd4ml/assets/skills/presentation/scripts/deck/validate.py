@@ -10,6 +10,7 @@ from .geometry import (
     ALLOWED_COMBOS,
     BODY_BOTTOM,
     CALLOUT_CONTENT_W,
+    CALLOUT_PANEL_W,
     COMBO_CODE_COMPANION_W,
     COMBO_IMAGE_COMPANION_W,
     EVIDENCE_KEYS,
@@ -27,6 +28,7 @@ from .geometry import (
     TEXT_PLAIN_W,
     VALID_TYPES,
     WIDTH,
+    bars_band_h,
     callout_header_metrics,
     code_lines,
     code_usable_width,
@@ -53,7 +55,7 @@ from .geometry import (
     table_band_h,
     table_col_widths,
 )
-from .metrics import fit_wrapped_size, measure_line_in
+from .metrics import count_wrapped_lines, fit_single_line, fit_wrapped_size, measure_line_in
 from .themes import (
     CODE_TONES,
     HEX_RE,
@@ -215,6 +217,9 @@ def _companion_geom(
     if "table" in d and d["table"]:
         tbl_h = table_band_h(d["table"], WIDTH, body_h * 0.58)
         return WIDTH, max(0.80, body_h - tbl_h - 0.24), 14.5, 9.0
+    if "bars" in d and d["bars"]:
+        b_h = bars_band_h(d["bars"], body_h * 0.62)
+        return WIDTH, max(0.80, body_h - b_h - 0.24), 14.5, 9.0
     if d.get("type", "content") in TAKEAWAY_TYPES:
         return SPLIT_RIGHT_W, body_h, 16.5, 13.0
     return WIDTH, body_h, 17.5, 14.0
@@ -237,6 +242,66 @@ def _check_text_fit(
     return ok
 
 
+def _check_callout_panel_overflow(
+    name: str, callout: dict[str, Any], ctx: SlideContext, out: list[str]
+) -> None:
+    panel_w = CALLOUT_PANEL_W - 1.20
+    val = str(callout.get("value", "")).strip()
+    if (
+        val
+        and measure_line_in(val, 32.0, bold=True, serif=ctx.theme.heading_serif, rich=False)
+        > panel_w * 0.96
+    ):
+        out.append(f"WARNING {name}: callout value overflows left panel width")
+    lbl = str(callout.get("label", "")).strip()
+    if lbl and count_wrapped_lines(lbl, panel_w, 16.5, rich=True) * (16.5 / 72.0) * 1.32 > 1.10:
+        out.append(f"WARNING {name}: callout label overflows left panel height")
+
+
+def _check_stats_and_subtitle_overflow(
+    name: str, d: dict[str, Any], ctx: SlideContext, body_h: float, out: list[str]
+) -> None:
+    slide_type = d.get("type", "content")
+    is_callout = "callout" in d and isinstance(d["callout"], dict)
+    subtitle = str(d.get("subtitle", "")).strip()
+    if slide_type == "content" and not is_callout and subtitle:
+        _, _, est_h = fit_wrapped_size(
+            subtitle,
+            WIDTH,
+            max_h=0.58,
+            max_sz=14.0,
+            min_sz=11.0,
+            line_spacing=1.30,
+            rich=True,
+        )
+        if est_h > 0.58 * 0.98:
+            out.append(f"WARNING {name}: subtitle overflows header height")
+    items = d.get("stats", [])
+    if not items:
+        return
+    n = max(1, len(items))
+    cw = (WIDTH - 0.42 * (n - 1)) / n
+    band_h = stats_band_h(items, WIDTH, body_h, ctx)
+    for idx, it in enumerate(items, 1):
+        if not isinstance(it, dict):
+            continue
+        lbl = str(it.get("label", "")).strip()
+        if not lbl:
+            continue
+        v_sz = fit_single_line(
+            str(it.get("value", "")),
+            cw,
+            40.0 if n <= 3 else 34.0,
+            22.0,
+            bold=True,
+            serif=ctx.theme.heading_serif,
+        )
+        avail = max(0.32, band_h - (0.14 + v_sz / 72.0 * 1.18) - (0.28 if it.get("delta") else 0.0))
+        lbl_h = count_wrapped_lines(lbl, cw, 13.0, rich=True) * (13.0 / 72.0) * 1.22
+        if lbl_h > avail * 1.05:
+            out.append(f"WARNING {name}: stats[{idx}] label overflows available height")
+
+
 def _check_text_and_callout_overflow(
     name: str,
     d: dict[str, Any],
@@ -245,6 +310,7 @@ def _check_text_and_callout_overflow(
     out: list[str],
 ) -> None:
     if isinstance(callout := d.get("callout"), dict):
+        _check_callout_panel_overflow(name, callout, ctx, out)
         if (c_text := callout.get("text")) and not _check_text_fit(
             c_text, CALLOUT_CONTENT_W, body_h, ctx, max_sz=15.5
         ):
@@ -258,7 +324,7 @@ def _check_text_and_callout_overflow(
     if "text" in d:
         w, h, max_sz, _ = _companion_geom(d, ctx, body_h)
         is_plain = d.get("type", "content") not in TAKEAWAY_TYPES and not any(
-            k in d for k in ("image", "code", "stats", "table")
+            k in d for k in ("image", "code", "stats", "table", "bars")
         )
         t_w = TEXT_PLAIN_W if is_plain else w
         t_h = body_h if is_plain else h
@@ -278,6 +344,7 @@ def _check_evidence_overflow(
         _, _, ok = fit_statement_paras(d["statement"], STATEMENT_FIT_W, body_h, ctx)
         if not ok:
             out.append(f"WARNING {name}: statement text overflows available height")
+    _check_stats_and_subtitle_overflow(name, d, ctx, body_h, out)
     _check_text_and_callout_overflow(name, d, ctx, body_h, out)
     if "bullets" in d:
         w, h, max_sz, sp = _companion_geom(d, ctx, body_h)

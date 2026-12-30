@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Format, check, and sync an experiment notebook (jupytext percent .py file).
 
-Usage: uv run --no-sync python <agent-dir>/tools/check_notebook.py notebooks/py/<NN-name>.py [...]
+Usage: uv run --no-sync python <agent-dir>/tools/check_notebook.py notebooks/py/<NN-name>.py [...] [--check]
+Pass `--check` for read-only validation (no ruff --fix/format writes, no jupytext --sync).
 Fails on ruff lint/format errors, missing opening markdown header, live single-hash
-`# %pip install` lines, or jupytext sync errors. Prints non-blocking warnings for missing
-`# # %pip install -q ...` entries, bare relative project paths, `savefig()` after `plt.show()`,
-and shared `ast_checks` rules (`.merge()` without `validate=`, `merge_asof()` without
-`direction="backward"`, silent `except` handlers, `train_test_split()`/`sample()` without
-`random_state=`).
+`# %pip install` lines, or jupytext sync errors. Prints non-blocking warnings for incomplete
+`# # %pip install -q ...` entries (when a standalone install cell is present), bare relative
+project paths, `savefig()` after `plt.show()`, and shared `ast_checks` rules (`.merge()` without
+`validate=`, `merge_asof()` without `direction="backward"`, silent `except` handlers,
+`train_test_split()`/`sample()` without `random_state=`).
 """
 
 from __future__ import annotations
@@ -247,6 +248,11 @@ def install_cell_problems(
     )
     if has_live_pip:
         return ([live_pip_error], [])
+    has_any_commented_pip = any(
+        kind == "code" and any(COMMENTED_PIP_RE.match(ln) for ln in lines) for kind, lines in cells
+    )
+    if not has_any_commented_pip:
+        return ([], [])
     first_code = next((lines for kind, lines in cells if kind == "code"), None)
     if first_code is None or not external_roots:
         return ([], [])
@@ -448,13 +454,15 @@ def _revalidate_after_sync(
     return ([], post_warns)
 
 
-def check_one_notebook(path: str, root: Path | None = None) -> tuple[list[str], list[str]]:
+def check_one_notebook(
+    path: str, root: Path | None = None, *, check_only: bool = False
+) -> tuple[list[str], list[str]]:
     """Format, lint, validate, and sync a single notebook .py file. Return `(errors, warnings)`."""
     proj_root = root or ROOT
     nb_path = Path(path).resolve()
     if not nb_path.is_file():
         return ([f"File not found: {path}"], [])
-    fatal, ruff_errors = run_ruff(proj_root, str(nb_path))
+    fatal, ruff_errors = run_ruff(proj_root, str(nb_path), check_only=check_only)
     if fatal:
         return (ruff_errors, [])
     try:
@@ -464,7 +472,7 @@ def check_one_notebook(path: str, root: Path | None = None) -> tuple[list[str], 
 
     nb_errors, warnings = problems_in(source_text, str(nb_path), root=proj_root)
     errors = ruff_errors + nb_errors
-    if errors:
+    if check_only or errors:
         return (errors, warnings)
 
     before_sync = source_text
@@ -487,10 +495,15 @@ def main(argv: list[str] | None = None) -> None:
         description="Format, lint, validate, and sync jupytext percent notebooks."
     )
     parser.add_argument("notebooks", nargs="+", help="Paths to notebooks/py/<NN-name>.py files")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Read-only check: skip ruff --fix/format writes and jupytext --sync.",
+    )
     args = parser.parse_args(argv)
     failed = False
     for path in args.notebooks:
-        errors, warnings = check_one_notebook(path)
+        errors, warnings = check_one_notebook(path, check_only=args.check)
         for item in warnings:
             print(f"WARNING: {item}")
         if errors:

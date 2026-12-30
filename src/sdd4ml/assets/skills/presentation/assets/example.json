@@ -173,7 +173,7 @@
     },
     {
       "type": "content",
-      "title": "Single-Modality vs. Multimodal Benchmark",
+      "title": "Combining photo and title outperforms every single modality",
       "subtitle": "5-fold seller-grouped accuracy across 42 product categories",
       "bars": [
         {"label": "Image + title (multimodal)", "value": 89.1, "display": "89.1%", "highlight": true},
@@ -181,13 +181,14 @@
         {"label": "Title only (prod baseline)", "value": 81.1, "display": "81.1%"},
         {"label": "Image only (vision)", "value": 76.4, "display": "76.4%"}
       ],
+      "text": "Adding descriptions alone hits **84.3%**; pairing product photos adds another **+4.8 pts** because sparse mobile listings rarely carry descriptions.",
       "source": "5-fold seller-grouped evaluation across 42 categories",
       "notes": "To verify photos add signal missing from longer text fields, we benchmarked four variants across five seller-grouped folds. Neither modality wins alone: vision hits 76.4%, while adding descriptions only reaches 84.3% because sparse mobile listings rarely include descriptions. Combining title and image wins by nearly five points because photos identify the object while text supplies specs."
     },
     {
       "type": "content",
-      "title": "Accuracy by Title Length",
-      "subtitle": "Short titles drive most of the +8.0 pts overall lift",
+      "title": "Short titles drive most of the +8.0 pts multimodal lift",
+      "subtitle": "Held-out accuracy stratified by title word count (n = 20,000)",
       "table": [
         ["Title length", "Text only", "Image + text", "Gain"],
         ["1-3 words", "68%", "86%", "**+18 pts**"],
@@ -226,7 +227,7 @@
     },
     {
       "type": "content",
-      "title": "Staged Rollout Plan",
+      "title": "A 10% shadow test de-risks live photo gaps before cutover",
       "flow": [
         {"phase": "Done", "title": "Offline validation", "text": "89.1% accuracy verified on 20k held-out split"},
         {"phase": "Weeks 1-2", "title": "10% shadow test", "text": "Log predictions & p95 latency with zero user impact"},

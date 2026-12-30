@@ -385,6 +385,162 @@ def _render_at_a_glance(
     return lines
 
 
+def _record_file_edge(
+    edges: dict[tuple[str, str], dict[str, int]],
+    valid_files: set[str],
+    src: str,
+    dst: str,
+    name: str,
+) -> None:
+    if not src or not dst or src == dst or src not in valid_files or dst not in valid_files:
+        return
+    bucket = edges.setdefault((src, dst), {})
+    bucket[name] = bucket.get(name, 0) + 1
+
+
+def _collect_step_edges(
+    steps: list[StepItem],
+    flow_file: str,
+    symbols: dict[str, Symbol],
+    valid_files: set[str],
+    edges: dict[tuple[str, str], dict[str, int]],
+) -> None:
+    for step in steps:
+        if step.target_symbol_id and (sym := symbols.get(step.target_symbol_id)):
+            _record_file_edge(edges, valid_files, flow_file, sym.file, sym.name)
+
+
+def _file_edges(graph: ProjectGraph) -> list[tuple[str, str, int, list[str]]]:
+    """Deterministic file -> file edges mirroring viewer.html's `fileEdges()`."""
+    valid_files = {pf.path for pf in graph.files}
+    raw: dict[tuple[str, str], dict[str, int]] = {}
+    for sym in graph.sorted_symbols():
+        for call in sym.calls:
+            if call.target_symbol_id and (tgt := graph.symbols.get(call.target_symbol_id)):
+                _record_file_edge(raw, valid_files, sym.file, tgt.file, tgt.name)
+    for fl in graph.flows:
+        for node in fl.nodes:
+            if node.target_file:
+                label = node.target_file.rsplit("/", 1)[-1]
+                _record_file_edge(raw, valid_files, fl.file, node.target_file, label)
+            if node.target_symbol_id and (tgt := graph.symbols.get(node.target_symbol_id)):
+                _record_file_edge(raw, valid_files, fl.file, tgt.file, tgt.name)
+            _collect_step_edges(node.steps, fl.file, graph.symbols, valid_files, raw)
+
+    out: list[tuple[str, str, int, list[str]]] = []
+    for (src, dst), fns in sorted(raw.items()):
+        total = sum(fns.values())
+        top = [
+            f"{name} ×{cnt}" if cnt > 1 else name
+            for name, cnt in sorted(fns.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+        ]
+        out.append((src, dst, total, top))
+    return out
+
+
+def _flow_target_modules(fl: Flow, symbols: dict[str, Symbol]) -> list[str]:
+    mods: set[str] = set()
+    for node in fl.nodes:
+        if node.target_file and node.target_file != fl.file:
+            mods.add(node.target_file)
+        if (
+            node.target_symbol_id
+            and (sym := symbols.get(node.target_symbol_id))
+            and sym.file != fl.file
+        ):
+            mods.add(sym.file)
+        stack = list(node.steps)
+        while stack:
+            step = stack.pop()
+            if (
+                step.target_symbol_id
+                and (sym := symbols.get(step.target_symbol_id))
+                and sym.file != fl.file
+            ):
+                mods.add(sym.file)
+            if step.children:
+                stack.extend(step.children)
+    return sorted(mods)
+
+
+def _render_all_flows(graph: ProjectGraph) -> list[str]:
+    if len(graph.flows) <= 1:
+        return []
+    lines = [
+        "",
+        "## All flows",
+        "",
+        "| Flow | Kind | Entry | Nodes | Calls into modules |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for fl in graph.flows:
+        mods = _flow_target_modules(fl, graph.symbols)
+        mods_cell = ", ".join(_md_code(m) for m in mods) if mods else "-"
+        lines.append(
+            f"| {_md_code(fl.title)} | {_md_cell(fl.kind)} | "
+            f"{_md_code(f'{fl.file}:{fl.line}')} | {len(fl.nodes)} | {mods_cell} |"
+        )
+    return lines
+
+
+def _render_module_dependencies(graph: ProjectGraph) -> list[str]:
+    edges = _file_edges(graph)
+    if not edges:
+        return []
+    lines = ["", "## Module dependencies"]
+    files = sorted({f for src, dst, _, _ in edges for f in (src, dst)})
+    if len(files) <= 25:
+        id_map = {path: f"f{i}" for i, path in enumerate(files, start=1)}
+        lines.extend(["", "```mermaid", "flowchart LR"])
+        for path in files:
+            lines.append(f'  {id_map[path]}["{_mermaid_label(path)}"]')
+        for src, dst, total, _ in edges:
+            lines.append(f"  {id_map[src]} -->|{total}| {id_map[dst]}")
+        lines.append("```")
+    lines.extend(
+        [
+            "",
+            "| From | Calls into | Calls | Top functions |",
+            "| --- | --- | --- | --- |",
+        ]
+    )
+    for src, dst, total, top in edges:
+        top_cell = ", ".join(_md_code(t) for t in top) if top else "-"
+        lines.append(f"| {_md_code(src)} | {_md_code(dst)} | {total} | {top_cell} |")
+    return lines
+
+
+def _render_shared_symbols(graph: ProjectGraph) -> list[str]:
+    ranked = sorted(
+        (sym for sym in graph.symbols.values() if sym.called_by),
+        key=lambda s: (-len(s.called_by), s.file, s.line, s.qualname),
+    )[:15]
+    if not ranked:
+        return []
+    flows_by_id = {fl.id: fl for fl in graph.flows}
+    lines = [
+        "",
+        "## Shared symbols (blast radius)",
+        "",
+        "| Symbol | Location | Callers | Reached from flows |",
+        "| --- | --- | --- | --- |",
+    ]
+    for sym in ranked:
+        flow_labels = sorted(
+            {
+                flows_by_id[cb.flow_id].title
+                for cb in sym.called_by
+                if cb.flow_id and cb.flow_id in flows_by_id
+            }
+        )
+        flows_cell = ", ".join(_md_code(lbl) for lbl in flow_labels) if flow_labels else "-"
+        lines.append(
+            f"| {_md_code(sym.qualname)} | {_md_code(f'{sym.file}:{sym.line}')} "
+            f"| {len(sym.called_by)} | {flows_cell} |"
+        )
+    return lines
+
+
 def render_markdown(graph: ProjectGraph) -> str:
     """Human-readable summary whose second line equals the payload's `meta.summary`."""
     out = [f"# {_esc(graph.name)} — code graph", graph.summary_line]
@@ -403,22 +559,25 @@ def render_markdown(graph: ProjectGraph) -> str:
                 f"{_plural(c['calls'], 'call')} ({c['skipped']} skipped)",
             ]
         )
-        return "\n".join(out).rstrip() + "\n"
+    else:
+        files_by_path = {pf.path: pf for pf in graph.files}
+        flows_by_id = {fl.id: fl for fl in graph.flows}
+        layout = _layout_flow(primary)
+        out.extend(
+            [
+                "",
+                f"## Primary flow: {_md_code(primary.title)} "
+                f"({primary.kind} — {_md_code(f'{primary.file}:{primary.line}')})",
+                "",
+                *_render_mermaid(layout),
+                "",
+                *_render_stage_table(layout, graph, files_by_path, flows_by_id),
+                "",
+                *_render_at_a_glance(primary, layout, graph, files_by_path, flows_by_id),
+            ]
+        )
 
-    files_by_path = {pf.path: pf for pf in graph.files}
-    flows_by_id = {fl.id: fl for fl in graph.flows}
-    layout = _layout_flow(primary)
-    out.extend(
-        [
-            "",
-            f"## Primary flow: {_md_code(primary.title)} "
-            f"({primary.kind} — {_md_code(f'{primary.file}:{primary.line}')})",
-            "",
-            *_render_mermaid(layout),
-            "",
-            *_render_stage_table(layout, graph, files_by_path, flows_by_id),
-            "",
-            *_render_at_a_glance(primary, layout, graph, files_by_path, flows_by_id),
-        ]
-    )
+    out.extend(_render_all_flows(graph))
+    out.extend(_render_module_dependencies(graph))
+    out.extend(_render_shared_symbols(graph))
     return "\n".join(out).rstrip() + "\n"

@@ -183,3 +183,120 @@ def test_papers_cli_validation_and_arxiv_query() -> None:
     assert papers._format_arxiv_query('ti:"attention is all you need"') == (
         'ti:"attention is all you need"'
     )
+
+
+def test_deck_bars_combo_and_overflow_checks(tmp_path: Path) -> None:
+    combo_spec = {
+        "title": "Demo",
+        "notes": False,
+        "slides": [
+            {
+                "type": "content",
+                "title": "Combining signals wins",
+                "bars": [
+                    {"label": "A", "value": 89, "display": "89%", "highlight": True},
+                    {"label": "B", "value": 81, "display": "81%"},
+                ],
+                "text": "Short companion takeaway.",
+            },
+            {
+                "type": "content",
+                "title": "With bullets",
+                "bars": [
+                    {"label": "A", "value": 89},
+                    {"label": "B", "value": 81},
+                ],
+                "bullets": ["First insight", "Second insight"],
+            },
+        ],
+    }
+    assert check(combo_spec, tmp_path) == []
+
+    overflow_spec = {
+        "title": "Overflow Demo",
+        "notes": False,
+        "slides": [
+            {
+                "type": "content",
+                "title": "Long callout",
+                "callout": {
+                    "value": "SUPERLONGVALUEWITHOUTSPACES12345",
+                    "label": "word " * 40,
+                    "text": "ok",
+                },
+            },
+            {
+                "type": "content",
+                "title": "Long subtitle",
+                "subtitle": "subtitle " * 60,
+                "text": "ok",
+            },
+        ],
+    }
+    warns = check(overflow_spec, tmp_path)
+    assert any("callout value overflows" in w for w in warns)
+    assert any("callout label overflows" in w for w in warns)
+    assert any("subtitle overflows header height" in w for w in warns)
+
+
+def test_to_docx_pure_python_helpers_and_cli_flags(tmp_path: Path) -> None:
+    sys.path.insert(0, str(TO_DOCX.parent))
+    import to_docx  # noqa: E402
+
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+    figs = tmp_path / "docs" / "figures"
+    figs.mkdir(parents=True)
+    (figs / "a.png").write_bytes(b"png")
+    rep_dir = tmp_path / "docs" / "reports"
+    rep_dir.mkdir(parents=True)
+    md_text = (
+        "![ok1](../figures/a.png)\n"
+        "![ok2](docs/figures/a.png)\n"
+        "![web](https://example.com/x.png)\n"
+        "```md\n![ignored](missing_in_fence.png)\n```\n"
+        "![bad](../figures/missing.png)\n"
+    )
+    missing = to_docx.find_missing_images(md_text, to_docx._resource_dirs(rep_dir / "01.md"))
+    assert missing == ["../figures/missing.png"]
+
+    sample_xml = (
+        b'<?xml version="1.0" encoding="UTF-8"?>'
+        b'<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        b'<w:style w:type="paragraph" w:styleId="Heading1">'
+        b'<w:rPr><w:color w:val="365F91" w:themeColor="accent1"/></w:rPr>'
+        b"</w:style>"
+        b'<w:style w:type="paragraph" w:styleId="Subtitle">'
+        b'<w:rPr><w:color w:val="4F81BD"/></w:rPr>'
+        b"</w:style>"
+        b"</w:styles>"
+    )
+    patched = to_docx.patch_reference_docx_styles(sample_xml).decode("utf-8")
+    assert "18181B" in patched
+    assert "B84A24" in patched
+    assert "themeColor" not in patched
+
+    res_help = subprocess.run(
+        [sys.executable, str(TO_DOCX), "--help"], capture_output=True, text=True, check=False
+    )
+    assert "--reference-doc" in res_help.stdout
+    assert "--strict" in res_help.stdout
+
+
+def test_papers_passes_optional_s2_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    sys.path.insert(0, str(PAPERS.parent))
+    import papers  # noqa: E402
+
+    seen: list[dict[str, str] | None] = []
+
+    def fake_get(url: str, extra_headers: dict[str, str] | None = None) -> bytes:
+        seen.append(extra_headers)
+        return b'{"data": []}'
+
+    monkeypatch.setattr(papers, "get", fake_get)
+    monkeypatch.delenv("S2_API_KEY", raising=False)
+    papers.search_s2("transformers", 1)
+    assert seen[-1] is None
+
+    monkeypatch.setenv("S2_API_KEY", "test-key-123")
+    papers.search_s2("transformers", 1)
+    assert seen[-1] == {"x-api-key": "test-key-123"}

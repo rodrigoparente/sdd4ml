@@ -15,7 +15,7 @@ Perform an independent, read-only senior DS and MLE audit of a draft spec, code 
 
 1. **Scope target & gather fresh evidence (strictly read-only).**
    - If running in an agent that does not auto-fork `context: fork`, delegate to a fresh read-only subagent if available; never create, edit, or delete files.
-   - Use shell commands only for read-only inspection (`git diff`, `ruff check`, `pytest`, `{{AGENT_DIR}}/tools/ast_checks.py`, `{{AGENT_DIR}}/tools/nb_summary.py`); never modify files, install packages, or run project entrypoints end to end.
+   - Use shell commands only for read-only inspection (`git diff`, `ruff check`, `pytest`, `{{AGENT_DIR}}/tools/ast_checks.py`, `{{AGENT_DIR}}/tools/check_notebook.py --check`, `{{AGENT_DIR}}/tools/nb_summary.py`); never modify files, install packages, or run project entrypoints end to end.
    - Read `specs/context.md` (if present), active `specs/<NN-name>.md`, the target artifact, and applicable `ml-playbook` cards (`{{AGENT_DIR}}/playbook/README.md`).
 
 2. **Audit across three universal axes.**
@@ -26,7 +26,7 @@ Perform an independent, read-only senior DS and MLE audit of a draft spec, code 
 3. **Run artifact-specific checks** (apply the section matching the target):
    - **Draft spec:** Check that every `H#`/`AC#` is falsifiable/verifiable, denominators/splits/interfaces/failure behavior are concrete, hidden assumptions and unowned validations are surfaced, and applicable `ml-playbook` blind spots are covered.
    - **Code diff / `src/` / `tests/`:** Run `git diff`, `uv run --no-sync ruff check`, `uv run --no-sync python {{AGENT_DIR}}/tools/ast_checks.py src` (if `src/` exists), and `uv run --no-sync pytest` (if `tests/` exists). Trace callers and blast radius (inspect existing `docs/code-graph/*.md` if present, or suggest running `/code-graph` separately if flow spans multiple modules). Probe boundary/empty/malformed inputs, state mutation, error swallowing, security/secret hygiene, and whether tests verify real behavior instead of mocking away logic.
-   - **Notebook (`notebooks/py/<NN-name>.py`):** Inspect `check_notebook.py` warnings (never edit or open raw `.ipynb` directly). If executed, inspect `nb_summary.py` and visually inspect every `docs/figures/<NN-name>_*.png`. Check join cardinality, temporal/target leakage, scope-before-transform ordering, pre-baked findings on unrun cells, and out-of-order execution.
+   - **Notebook (`notebooks/py/<NN-name>.py`):** Run `uv run --no-sync python {{AGENT_DIR}}/tools/check_notebook.py --check notebooks/py/<NN-name>.py` (read-only; never edit or open raw `.ipynb` directly). If executed, inspect `nb_summary.py` and visually inspect every `docs/figures/<NN-name>_*.png`. Check join cardinality, temporal/target leakage, scope-before-transform ordering, redundant/tautological asserts or unit-test harnesses stuffed into notebooks, pre-baked findings on unrun cells, and out-of-order execution.
    - **Report (`docs/reports/<NN-name>.md`):** Cross-check every metric, count, denominator, CI, and figure claim against fresh `nb_summary.py`, `data/` logs, and visually inspected PNGs. Flag cherry-picking, missing caveats, retrospective holdouts framed as untouched, or causal overclaims.
 
 ## Handoff

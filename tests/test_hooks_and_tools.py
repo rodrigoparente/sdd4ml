@@ -209,7 +209,11 @@ def test_check_notebook_revalidates_and_resyncs_after_sync_pull(
     sync_calls = 0
 
     def fake_run_ruff(
-        root: Path, target: str, ruff_exe: str | None = None
+        root: Path,
+        target: str,
+        ruff_exe: str | None = None,
+        *,
+        check_only: bool = False,
     ) -> tuple[bool, list[str]]:
         if sync_calls == 1:
             Path(target).write_text(
@@ -862,3 +866,152 @@ def test_post_edit_check_notebook_resolves_relative_to_hook(
     assert warn == ""
     expected = str(Path(post_edit.__file__).resolve().parents[1] / "tools" / "check_notebook.py")
     assert captured_cmd[1] == expected
+
+
+def test_check_notebook_read_only_check_mode(tmp_path: Path) -> None:
+    nb_py = tmp_path / "notebooks" / "py" / "01-demo.py"
+    nb_py.parent.mkdir(parents=True)
+    raw_content = "# %% [markdown]\n# # Demo\n# %%\nx=1+2\ndf.merge(b, on='id')\n"
+    nb_py.write_text(raw_content, encoding="utf-8")
+
+    errors, warnings = check_notebook.check_one_notebook(str(nb_py), root=tmp_path, check_only=True)
+    assert any("ruff format" in e for e in errors)
+    assert any("validate=" in w for w in warnings)
+    # Strictly read-only: file untouched, no .ipynb created.
+    assert nb_py.read_text(encoding="utf-8") == raw_content
+    assert not (tmp_path / "notebooks" / "01-demo.ipynb").exists()
+
+
+def test_check_notebook_pip_install_is_opt_in() -> None:
+    src = "# %% [markdown]\n# # Demo\n# %%\nimport nonexistent_pkg_xyz\n"
+    errors, warnings = check_notebook.problems_in(src, path="/tmp/nb.py", root=REPO_ROOT)
+    assert errors == []
+    assert warnings == []
+
+
+def test_session_start_nbstripout_warning_uses_no_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setattr(session_start, "find_project_tool", lambda root, tool: f"/fake/{tool}")
+    monkeypatch.setattr(session_start, "_has_nbstripout_filter", lambda root, git_exe: False)
+    warns = session_start._toolchain_warnings(tmp_path)
+    assert any("uv run --no-sync nbstripout --install" in w for w in warns)
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "git push --force origin main",
+        "git push -f",
+        "git push -uf origin main",
+        "git reset --hard HEAD~1",
+        "git clean -fd",
+        "rm -rf /",
+        "rm -rf .",
+        "rm -r -f src/",
+        "cat .env",
+        "head .env.local",
+        "cat ~/.ssh/id_rsa",
+        "cat notebooks/01-eda.ipynb",
+    ],
+)
+def test_pre_tool_blocks_dangerous_commands(cmd: str, tmp_path: Path) -> None:
+    ctx = common.HookContext(root=tmp_path, tool_name="Bash", command=cmd)
+    assert pre_tool.denial_reason(ctx) != ""
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "git push --force-with-lease origin feat",
+        "cat .env.example",
+        "ENV=1 uv run --no-sync pytest",
+        "uv run --no-sync python .claude/tools/nb_summary.py notebooks/01-eda.ipynb",
+        "rm -rf /tmp/preview-123",
+        'rm -f "$OUT"/*.pdf "$OUT"/slide*.png',
+    ],
+)
+def test_pre_tool_allows_safe_commands(cmd: str, tmp_path: Path) -> None:
+    ctx = common.HookContext(root=tmp_path, tool_name="Bash", command=cmd)
+    assert pre_tool.denial_reason(ctx) == ""
+
+
+def test_pre_tool_glob_pattern_and_done_spec_immutability(tmp_path: Path) -> None:
+    assert (
+        pre_tool.denial_reason(
+            common.HookContext(root=tmp_path, tool_name="Glob", raw_tool_input={"pattern": "*.env"})
+        )
+        != ""
+    )
+    assert (
+        pre_tool.denial_reason(
+            common.HookContext(
+                root=tmp_path, tool_name="Glob", raw_tool_input={"pattern": "**/*.ipynb"}
+            )
+        )
+        != ""
+    )
+    assert (
+        pre_tool.denial_reason(
+            common.HookContext(
+                root=tmp_path, tool_name="Glob", raw_tool_input={"pattern": ".env.example"}
+            )
+        )
+        == ""
+    )
+
+    specs = tmp_path / "specs"
+    specs.mkdir()
+    (specs / "01-done.md").write_text("# 01-done\n- Status: done\n## Goal\n", encoding="utf-8")
+    (specs / "02-open.md").write_text("# 02-open\n- Status: approved\n## Goal\n", encoding="utf-8")
+
+    assert (
+        pre_tool.denial_reason(
+            common.HookContext(root=tmp_path, tool_name="Edit", file_path="specs/01-done.md")
+        )
+        != ""
+    )
+    assert (
+        pre_tool.denial_reason(
+            common.HookContext(root=tmp_path, tool_name="Read", file_path="specs/01-done.md")
+        )
+        == ""
+    )
+    assert (
+        pre_tool.denial_reason(
+            common.HookContext(root=tmp_path, tool_name="Edit", file_path="specs/02-open.md")
+        )
+        == ""
+    )
+
+
+def test_agy_run_command_payload_is_gated(tmp_path: Path) -> None:
+    script = str(ASSETS_DIR / "hooks" / "pre_tool.py")
+    bad = {
+        "workspacePaths": [str(tmp_path)],
+        "toolCall": {"name": "run_command", "args": {"CommandLine": "git push --force"}},
+    }
+    res_bad = subprocess.run(
+        [sys.executable, script, "--format", "agy"],
+        input=json.dumps(bad),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_bad.returncode == 0
+    assert json.loads(res_bad.stdout)["decision"] == "deny"
+
+    ok = {
+        "workspacePaths": [str(tmp_path)],
+        "toolCall": {"name": "run_command", "args": {"CommandLine": "uv run --no-sync pytest"}},
+    }
+    res_ok = subprocess.run(
+        [sys.executable, script, "--format", "agy"],
+        input=json.dumps(ok),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_ok.returncode == 0
+    assert json.loads(res_ok.stdout) == {}
