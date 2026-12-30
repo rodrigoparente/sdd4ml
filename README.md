@@ -1,6 +1,4 @@
-# sdd4ml
-
-**Spec-Driven Development for Data Science & Machine Learning.**
+# Spec-Driven Development for Machine Learning (SDD4ML)
 
 `sdd4ml` is a stage-gated workflow framework for AI coding agents (**Claude Code** and **Antigravity**). It keeps problem framing, data contracts, and acceptance checks in human-approved specs, enforces DS/ML guardrails through lifecycle hooks and static checks, keeps notebooks Git-friendly, and guides decisions with a 9-card `ml-playbook`.
 
