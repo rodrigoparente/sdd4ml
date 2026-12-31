@@ -10,9 +10,7 @@ from sdd4ml import __version__
 from sdd4ml.adapters import ADAPTERS, HarnessAdapter
 from sdd4ml.scaffold import (
     ActionResult,
-    DoctorReport,
     ScaffoldError,
-    doctor_project,
     init_project,
     update_project,
 )
@@ -35,12 +33,8 @@ def _prompt_for_tool() -> str | None:
     return answer or None
 
 
-def _resolve_init_tool(args: argparse.Namespace) -> tuple[str | None, str | None]:
-    pos_tool: str | None = args.tool
-    flag_tool: str | None = args.tool_flag
-    if pos_tool and flag_tool and pos_tool != flag_tool:
-        return (None, f"Conflicting tool arguments: '{pos_tool}' and '--tool {flag_tool}'.")
-    tool = pos_tool or flag_tool or _prompt_for_tool()
+def _resolve_init_tool(tool_arg: str | None) -> tuple[str | None, str | None]:
+    tool = tool_arg or _prompt_for_tool()
     if not tool:
         return (
             None,
@@ -88,21 +82,6 @@ def _summarize_framework(result: ActionResult, adapter: HarnessAdapter) -> str:
     )
 
 
-def _print_verbose_files(result: ActionResult) -> None:
-    groups = (
-        ("Created", "+", result.created),
-        ("Updated", "~", result.updated),
-        ("Removed", "-", result.removed),
-        ("Skipped", "=", result.skipped),
-    )
-    for label, marker, paths in groups:
-        if not paths:
-            continue
-        print(f"  {label}:")
-        for path in sorted(paths):
-            print(f"    {marker} {path}")
-
-
 def _print_changed_preview(result: ActionResult) -> None:
     changed: list[tuple[str, str]] = [
         *[("+", p) for p in sorted(result.created)],
@@ -113,73 +92,41 @@ def _print_changed_preview(result: ActionResult) -> None:
         print(f"  {marker} {path}")
     extra = len(changed) - _MAX_CHANGED_PREVIEW
     if extra > 0:
-        print(f"  ... +{extra} more; pass --verbose to list all")
+        print(f"  ... +{extra} more")
 
 
-def _print_messages(result: ActionResult) -> None:
+def _print_warnings(result: ActionResult) -> None:
     for warning in result.warnings:
         print(f"WARNING: {warning}")
-    for error in result.errors:
-        print(f"ERROR: {error}", file=sys.stderr)
 
 
-def _print_init_result(result: ActionResult, *, raw_path: str, synced: bool, verbose: bool) -> None:
+def _print_init_result(result: ActionResult) -> None:
     adapter = ADAPTERS[result.tool]
     print(f"Initialized sdd4ml workspace for {adapter.display_name} ({result.agent_dir}/)")
     print(f"  Root files:  {_summarize_root_files(result)}")
     print(f"  Framework:   {_summarize_framework(result, adapter)}")
     print(f"  Environment: {'; '.join(result.env_status)}")
     print(f"  Summary:     {_format_counts(result)}")
-    if verbose:
-        _print_verbose_files(result)
-    _print_messages(result)
-    if result.errors:
-        return
+    _print_warnings(result)
     print()
     print("Next steps:")
-    if raw_path == ".":
-        print(
-            f"  1. Open this repo in {adapter.display_name} and start in plain language "
-            "or with /brainstorm, /spec, /code"
-        )
-    else:
-        print(
-            f"  1. cd {raw_path} and open it in {adapter.display_name} "
-            "(start in plain language or with /brainstorm, /spec, /code)"
-        )
-    if synced:
-        print("  2. Launch notebooks with: uv run jupyter lab")
-    else:
-        print(
-            "  2. Run `uv sync` (and `uv run --no-sync nbstripout --install "
-            "--attributes .gitattributes`), then `uv run jupyter lab`"
-        )
+    print(
+        f"  1. Open this repo in {adapter.display_name} and start in plain language "
+        "or with /brainstorm, /spec, /code"
+    )
+    print("  2. Launch notebooks with: uv run jupyter lab")
 
 
-def _print_update_result(result: ActionResult, *, verbose: bool) -> None:
+def _print_update_result(result: ActionResult) -> None:
     adapter = ADAPTERS[result.tool]
     print(f"Updated sdd4ml workspace for {adapter.display_name} ({result.agent_dir}/)")
     has_changes = bool(result.created or result.updated or result.removed)
-    if not has_changes and not verbose:
+    if not has_changes:
         print(f"  Already up to date ({len(result.skipped)} managed files checked).")
     else:
         print(f"  Summary:     {_format_counts(result)}")
-        if verbose:
-            _print_verbose_files(result)
-        else:
-            _print_changed_preview(result)
-    _print_messages(result)
-
-
-def _print_doctor_report(report: DoctorReport) -> None:
-    label = report.tool or "unknown"
-    print(f"sdd4ml doctor ({label})")
-    for line in report.ok:
-        print(f"  OK: {line}")
-    for line in report.warnings:
-        print(f"  WARNING: {line}")
-    for line in report.errors:
-        print(f"  ERROR: {line}", file=sys.stderr)
+        _print_changed_preview(result)
+    _print_warnings(result)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -199,53 +146,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=tool_choices,
         help="Agent harness to install (one per repository). Prompts if omitted.",
     )
-    p_init.add_argument("path", nargs="?", default=".", help="Target directory (default: .)")
-    p_init.add_argument(
-        "--tool",
-        dest="tool_flag",
-        choices=tool_choices,
-        help=argparse.SUPPRESS,
-    )
-    p_init.add_argument(
-        "--name",
-        help="Project name for generated pyproject.toml (default: directory name).",
-    )
-    p_init.add_argument(
-        "--no-sync",
-        action="store_true",
-        help="Skip running `uv sync` and `nbstripout --install`.",
-    )
-    p_init.add_argument(
-        "--force",
-        action="store_true",
-        help="Overwrite existing managed files for the same harness.",
-    )
-    p_init.add_argument(
-        "-v",
-        "--verbose",
-        action="store_true",
-        help="Show every created, updated, removed, and skipped file.",
-    )
 
-    p_update = sub.add_parser(
+    sub.add_parser(
         "update",
-        help="Refresh managed harness files and instructions block (CLAUDE.md / AGENTS.md).",
+        help="Refresh managed harness files and instructions (CLAUDE.md / AGENTS.md).",
     )
-    p_update.add_argument("path", nargs="?", default=".", help="Target directory (default: .)")
-    p_update.add_argument(
-        "--force",
-        action="store_true",
-        help="Overwrite locally modified managed files and instructions block.",
-    )
-    p_update.add_argument(
-        "-v",
-        "--verbose",
-        action="store_true",
-        help="Show every created, updated, removed, and skipped file.",
-    )
-
-    p_doctor = sub.add_parser("doctor", help="Check repository harness and DS tooling health.")
-    p_doctor.add_argument("path", nargs="?", default=".", help="Target directory (default: .)")
 
     return parser
 
@@ -253,42 +158,33 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    target = Path(args.path)
+    target = Path.cwd()
 
     if args.command == "init":
-        tool, err = _resolve_init_tool(args)
+        tool, err = _resolve_init_tool(args.tool)
         if err or tool is None:
             print(f"Error: {err}", file=sys.stderr)
             return 2
-        on_status = None if args.no_sync else (lambda msg: print(msg, flush=True))
         try:
             res = init_project(
                 target,
                 tool,
-                project_name=args.name,
-                sync=not args.no_sync,
-                force=args.force,
-                on_status=on_status,
+                on_status=lambda msg: print(msg, flush=True),
             )
         except (ScaffoldError, ValueError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
-        _print_init_result(res, raw_path=args.path, synced=not args.no_sync, verbose=args.verbose)
-        return 1 if res.errors else 0
+        _print_init_result(res)
+        return 0
 
     if args.command == "update":
         try:
-            res = update_project(target, force=args.force)
+            res = update_project(target)
         except (ScaffoldError, ValueError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
-        _print_update_result(res, verbose=args.verbose)
-        return 1 if res.errors else 0
-
-    if args.command == "doctor":
-        report = doctor_project(target)
-        _print_doctor_report(report)
-        return 0 if report.healthy else 1
+        _print_update_result(res)
+        return 0
 
     parser.error(f"Unknown command: {args.command}")
     return 2

@@ -48,34 +48,15 @@ Open the repo in **Claude Code** or **Antigravity** and start in plain language 
 
 ---
 
-## Commands & Options
+## Commands
 
-### `sdd4ml init [claude|agy] [path]`
+### `sdd4ml init [claude|agy]`
 
-Installs the framework for **one** harness and sets up the DS workspace (`CLAUDE.md` for `claude`, `AGENTS.md` for `agy`, plus `pyproject.toml`, `jupytext.toml`, `.gitattributes`, `.gitignore`, `.venv`, and `nbstripout`). Safe on existing repos: preserves your existing `pyproject.toml`, `.gitignore`, and custom notes in `CLAUDE.md` / `AGENTS.md`. By default, local harness files (`.claude/` + `CLAUDE.md` or `.agents/` + `AGENTS.md`), `.sdd4ml.json`, `.venv/`, caches, `data/`, and `models/` are added to `.gitignore` so AI tooling stays local (remove those entries if your team wants them tracked).
+Initializes the current directory for **one** harness (`CLAUDE.md` + `.claude/` for `claude`; `AGENTS.md` + `.agents/` for `agy`) and sets up the DS workspace (`pyproject.toml`, `jupytext.toml`, `.gitattributes`, `.gitignore`, `.venv`, and `nbstripout`). Preserves existing `pyproject.toml`, `jupytext.toml`, `.gitattributes`, and `.gitignore`. Omitting `claude | agy` prompts interactively; mixing harnesses in one repo is blocked. By default, local harness files (`.claude/` + `CLAUDE.md` or `.agents/` + `AGENTS.md`), `.sdd4ml.json`, `.venv/`, caches, `data/`, and `models/` are added to `.gitignore` so AI tooling stays local (remove those entries if your team wants them tracked).
 
-| Option | What it does |
-|---|---|
-| `claude \| agy` | Which agent harness to install (`claude` → `.claude/` + `CLAUDE.md`, no `AGENTS.md`; `agy` → `.agents/` + `AGENTS.md`). Prompts interactively if omitted. Mixing harnesses in one repo is blocked. |
-| `path` | Target directory (defaults to `.`). |
-| `--name NAME` | Project name written into `[project].name` in a newly created `pyproject.toml` (defaults to the folder name; ignored if `pyproject.toml` already exists). |
-| `--no-sync` | Write the files without running `uv sync` or `nbstripout --install`. |
-| `--force` | Re-initialize a repo that already uses the same harness, overwriting managed framework files. |
-| `-v`, `--verbose` | Show every created, updated, removed, and skipped file instead of the compact summary. |
+### `sdd4ml update`
 
-### `sdd4ml update [path]`
-
-Refreshes a repo's framework files (skills, playbook, hooks, tools, and the managed section of `CLAUDE.md` / `AGENTS.md`) from your **currently installed** `sdd4ml` version. Does **not** upgrade the `sdd4ml` package itself and never touches `pyproject.toml`, `specs/`, `src/`, or `notebooks/`.
-
-| Option | What it does |
-|---|---|
-| `path` | Target directory (defaults to `.`). |
-| `--force` | Overwrite framework files you edited locally (by default, locally modified files are skipped with a warning). |
-| `-v`, `--verbose` | Show every created, updated, removed, and skipped file. |
-
-### `sdd4ml doctor [path]`
-
-Read-only check verifying framework files, single-harness integrity, `uv`/`python3`, `.venv` tools, and Git `nbstripout`.
+Refreshes the current repository's managed framework files (skills, playbook, hooks, tools, and `CLAUDE.md` / `AGENTS.md`) from your **currently installed** `sdd4ml` version and removes obsolete files from older versions. Does **not** upgrade the `sdd4ml` package itself and never touches `pyproject.toml`, `.gitignore`, `specs/`, `src/`, or `notebooks/`.
 
 ### Upgrading `sdd4ml` itself
 

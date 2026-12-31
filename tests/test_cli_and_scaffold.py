@@ -1,4 +1,4 @@
-"""Contract tests for the sdd4ml CLI, scaffolder, updater, doctor, and live hooks."""
+"""Contract tests for the sdd4ml CLI, scaffolder, updater, and live hooks."""
 
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ def test_init_claude_single_harness_layout(tmp_path: Path) -> None:
     res = scaffold.init_project(proj, "claude", sync=False)
     assert res.tool == "claude"
     assert res.agent_dir == ".claude"
-    assert res.errors == []
 
     _assert_no_symlinks(proj)
     assert not (proj / ".agents").exists()
@@ -30,9 +29,8 @@ def test_init_claude_single_harness_layout(tmp_path: Path) -> None:
     assert not (proj / "tests").exists()
     assert (proj / "CLAUDE.md").is_file()
     claude_txt = (proj / "CLAUDE.md").read_text(encoding="utf-8")
-    assert scaffold.MANAGED_START in claude_txt
-    assert scaffold.MANAGED_END in claude_txt
-    assert "Managed by sdd4ml" in claude_txt
+    assert claude_txt.startswith("# Data Science & ML Engineering Guidelines\n")
+    assert "<!-- SDD4ML:" not in claude_txt
     assert ".claude/skills/<name>/SKILL.md" in claude_txt
     assert ".agents/" not in claude_txt
     assert "AGENTS.md" not in claude_txt
@@ -81,12 +79,11 @@ def test_init_claude_single_harness_layout(tmp_path: Path) -> None:
 
     manifest = json.loads((proj / scaffold.MANIFEST_NAME).read_text(encoding="utf-8"))
     assert manifest["tool"] == "claude"
-    assert manifest["agent_dir"] == ".claude"
-    assert manifest["instructions_file"] == "CLAUDE.md"
-    assert manifest["instructions_block_hash"].startswith("sha256:")
     assert manifest["sdd4ml_version"] == __version__
+    assert isinstance(manifest["managed_files"], list)
+    assert "CLAUDE.md" in manifest["managed_files"]
     assert not any(".agents/" in k for k in manifest["managed_files"])
-    assert "CLAUDE.md" not in manifest["managed_files"]
+    assert "instructions_block_hash" not in manifest
 
 
 def test_init_agy_single_harness_layout(tmp_path: Path) -> None:
@@ -94,7 +91,6 @@ def test_init_agy_single_harness_layout(tmp_path: Path) -> None:
     res = scaffold.init_project(proj, "agy", sync=False)
     assert res.tool == "agy"
     assert res.agent_dir == ".agents"
-    assert res.errors == []
 
     _assert_no_symlinks(proj)
     assert not (proj / ".claude").exists()
@@ -103,10 +99,15 @@ def test_init_agy_single_harness_layout(tmp_path: Path) -> None:
     assert not (proj / ".agents" / "tests").exists()
 
     agents_txt = (proj / "AGENTS.md").read_text(encoding="utf-8")
-    assert "Managed by sdd4ml" in agents_txt
+    assert agents_txt.startswith("# Data Science & ML Engineering Guidelines\n")
+    assert "<!-- SDD4ML:" not in agents_txt
     assert ".agents/skills/<name>/SKILL.md" in agents_txt
     assert ".claude/" not in agents_txt
     assert "CLAUDE.md" not in agents_txt
+
+    manifest = json.loads((proj / scaffold.MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert manifest["tool"] == "agy"
+    assert "AGENTS.md" in manifest["managed_files"]
 
     pyproject_txt = (proj / "pyproject.toml").read_text(encoding="utf-8")
     assert 'name = "forecasting-lab"' in pyproject_txt
@@ -163,7 +164,7 @@ def test_single_harness_blocks_mixing(tmp_path: Path) -> None:
         scaffold.init_project(third, "claude", sync=False)
     assert not (third / ".claude").exists()
 
-    # Re-initializing for the same tool without --force also fails cleanly.
+    # Re-initializing for the same tool also fails cleanly.
     with pytest.raises(scaffold.ScaffoldError, match="already initialized"):
         scaffold.init_project(proj, "claude", sync=False)
 
@@ -207,150 +208,120 @@ def test_brownfield_preserves_existing_files(tmp_path: Path) -> None:
     assert "*.ipynb filter=nbstripout" in ga
 
     agents = (proj / "AGENTS.md").read_text(encoding="utf-8")
-    assert agents.startswith("# Team Rules\n\nKeep code tidy.\n\n")
-    assert scaffold.MANAGED_START in agents
-    assert scaffold.MANAGED_END in agents
+    assert agents.startswith("# Data Science & ML Engineering Guidelines\n")
 
-    # Brownfield Claude repo preserves custom notes in CLAUDE.md and never creates AGENTS.md.
+    # Brownfield Claude repo never creates AGENTS.md.
     claude_proj = tmp_path / "existing-claude"
     claude_proj.mkdir()
     (claude_proj / "CLAUDE.md").write_text("# Repo Notes\n\nKeep diffs small.\n", encoding="utf-8")
     scaffold.init_project(claude_proj, "claude", sync=False)
     assert not (claude_proj / "AGENTS.md").exists()
     claude_md = (claude_proj / "CLAUDE.md").read_text(encoding="utf-8")
-    assert claude_md.startswith("# Repo Notes\n\nKeep diffs small.\n\n")
-    assert scaffold.MANAGED_START in claude_md
-    assert scaffold.MANAGED_END in claude_md
+    assert claude_md.startswith("# Data Science & ML Engineering Guidelines\n")
 
 
-def test_update_idempotent_protects_edits_and_prunes_obsolete(tmp_path: Path) -> None:
+def test_update_idempotent_overwrites_edits_and_prunes_obsolete(tmp_path: Path) -> None:
     proj = tmp_path / "proj"
     scaffold.init_project(proj, "claude", sync=False)
 
-    # Add user content outside managed CLAUDE.md block.
-    claude_path = proj / "CLAUDE.md"
-    claude_path.write_text(
-        "# Custom Header\n\n" + claude_path.read_text(encoding="utf-8") + "\n# Custom Footer\n",
-        encoding="utf-8",
-    )
-
-    # First update is a no-op and keeps custom CLAUDE.md text verbatim.
+    # Immediate update is a no-op.
     res1 = scaffold.update_project(proj)
     assert res1.created == []
     assert res1.updated == []
     assert res1.removed == []
     assert res1.warnings == []
-    claude_after = claude_path.read_text(encoding="utf-8")
-    assert claude_after.startswith("# Custom Header\n\n")
-    assert claude_after.endswith("\n# Custom Footer\n")
 
-    # Second update produces identical output.
-    res2 = scaffold.update_project(proj)
-    assert res2.updated == []
-    assert claude_path.read_text(encoding="utf-8") == claude_after
-
-    # Locally modify a managed skill -> skipped with warning unless --force.
+    # Locally modify a managed skill and CLAUDE.md -> overwritten back to upstream.
     skill_path = proj / ".claude" / "skills" / "spec" / "SKILL.md"
     orig_skill = skill_path.read_text(encoding="utf-8")
     skill_path.write_text(orig_skill + "\n<!-- local edit -->\n", encoding="utf-8")
 
-    res_skip = scaffold.update_project(proj)
-    assert any(
-        "Skipped locally modified file: .claude/skills/spec/SKILL.md" in w
-        for w in res_skip.warnings
-    )
-    assert "<!-- local edit -->" in skill_path.read_text(encoding="utf-8")
+    claude_path = proj / "CLAUDE.md"
+    orig_claude = claude_path.read_text(encoding="utf-8")
+    claude_path.write_text("# Custom Header\n\n" + orig_claude, encoding="utf-8")
 
-    res_force = scaffold.update_project(proj, force=True)
-    assert ".claude/skills/spec/SKILL.md" in res_force.updated
+    # Unmanaged custom skill is left untouched.
+    custom_skill = proj / ".claude" / "skills" / "custom" / "SKILL.md"
+    custom_skill.parent.mkdir(parents=True)
+    custom_skill.write_text("# Custom\n", encoding="utf-8")
+
+    res_refresh = scaffold.update_project(proj)
+    assert ".claude/skills/spec/SKILL.md" in res_refresh.updated
+    assert "CLAUDE.md" in res_refresh.updated
+    assert res_refresh.warnings == []
     assert skill_path.read_text(encoding="utf-8") == orig_skill
+    assert claude_path.read_text(encoding="utf-8") == orig_claude
+    assert custom_skill.read_text(encoding="utf-8") == "# Custom\n"
 
-    # Obsolete unmodified file recorded in manifest is pruned on update.
+    # Obsolete file recorded in manifest is pruned along with its empty parent dir.
     obsolete_rel = ".claude/skills/old/SKILL.md"
     obsolete_path = proj / obsolete_rel
     obsolete_path.parent.mkdir(parents=True)
-    obsolete_bytes = b"old skill"
-    obsolete_path.write_bytes(obsolete_bytes)
+    obsolete_path.write_bytes(b"old skill")
     manifest_path = proj / scaffold.MANIFEST_NAME
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["managed_files"][obsolete_rel] = scaffold.sha256_bytes(obsolete_bytes)
+    manifest["managed_files"].append(obsolete_rel)
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
     res_prune = scaffold.update_project(proj)
     assert obsolete_rel in res_prune.removed
     assert not obsolete_path.exists()
+    assert not obsolete_path.parent.exists()
 
 
-def test_update_legacy_claude_migrates_pointer_without_deleting(tmp_path: Path) -> None:
+def test_update_migrates_legacy_dict_manifest(tmp_path: Path) -> None:
     proj = tmp_path / "legacy-claude"
     scaffold.init_project(proj, "claude", sync=False)
 
-    # Simulate legacy layout: CLAUDE.md is "@AGENTS.md" and listed in managed_files.
     legacy_claude = proj / "CLAUDE.md"
     legacy_claude.write_text("@AGENTS.md\n", encoding="utf-8")
-    (proj / "AGENTS.md").write_text("# Old managed block\n", encoding="utf-8")
+    obsolete_rel = ".claude/skills/old/SKILL.md"
+    obsolete_path = proj / obsolete_rel
+    obsolete_path.parent.mkdir(parents=True)
+    obsolete_path.write_bytes(b"old")
 
     manifest_path = proj / scaffold.MANIFEST_NAME
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    old_hash = manifest.pop("instructions_block_hash")
-    manifest.pop("instructions_file", None)
-    manifest["agents_md_block_hash"] = old_hash
-    manifest["managed_files"]["CLAUDE.md"] = scaffold.sha256_bytes(b"@AGENTS.md\n")
-    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    legacy_manifest = {
+        "schema_version": 1,
+        "sdd4ml_version": "0.1.0",
+        "tool": "claude",
+        "agents_md_block_hash": "sha256:old",
+        "managed_files": {
+            "CLAUDE.md": "sha256:old",
+            obsolete_rel: "sha256:old",
+        },
+    }
+    manifest_path.write_text(json.dumps(legacy_manifest, indent=2), encoding="utf-8")
 
     res = scaffold.update_project(proj)
     assert "CLAUDE.md" in res.updated
     assert "CLAUDE.md" not in res.removed
-    assert legacy_claude.is_file()
-    new_claude_txt = legacy_claude.read_text(encoding="utf-8")
-    assert scaffold.MANAGED_START in new_claude_txt
-    assert "@AGENTS.md" not in new_claude_txt
-    assert any("legacy AGENTS.md can be removed" in w for w in res.warnings)
+    assert obsolete_rel in res.removed
+    assert not obsolete_path.exists()
+    assert legacy_claude.read_text(encoding="utf-8").startswith(
+        "# Data Science & ML Engineering Guidelines\n"
+    )
 
     updated_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    assert updated_manifest["instructions_file"] == "CLAUDE.md"
-    assert "CLAUDE.md" not in updated_manifest["managed_files"]
+    assert isinstance(updated_manifest["managed_files"], list)
+    assert updated_manifest["managed_files"] == sorted(updated_manifest["managed_files"])
+    assert "CLAUDE.md" in updated_manifest["managed_files"]
+    assert "agents_md_block_hash" not in updated_manifest
 
 
-@pytest.mark.parametrize(
-    "tool,filename",
-    [("agy", "AGENTS.md"), ("claude", "CLAUDE.md")],
-)
-def test_update_corrupted_instructions_markers_fail_loudly(
-    tmp_path: Path, tool: str, filename: str
-) -> None:
-    proj = tmp_path / f"proj-{tool}"
-    scaffold.init_project(proj, tool, sync=False)
-    (proj / filename).write_text(f"{scaffold.MANAGED_START}\nbroken\n", encoding="utf-8")
-    with pytest.raises(scaffold.ScaffoldError, match=f"{filename} has an incomplete"):
-        scaffold.update_project(proj)
-
-
-def test_doctor_reports_healthy_and_detects_problems(tmp_path: Path) -> None:
-    proj = tmp_path / "proj"
-    scaffold.init_project(proj, "agy", sync=False)
-    report = scaffold.doctor_project(proj)
-    assert report.healthy is True
-    assert report.tool == "agy"
-    # --no-sync leaves .venv absent, reported as warning (not error).
-    assert any(".venv" in w for w in report.warnings)
-
-    # Opposing harness file makes doctor fail loudly.
-    (proj / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
-    bad_report = scaffold.doctor_project(proj)
-    assert bad_report.healthy is False
-    assert any("Mixing harnesses" in e for e in bad_report.errors)
-
-    # Missing manifest fails loudly.
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    missing_report = scaffold.doctor_project(empty)
-    assert missing_report.healthy is False
-
-
-def test_cli_flags_and_non_interactive_validation(
+def test_cli_init_update_and_validation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    def _fake_env_setup(
+        target: Path,
+        result: scaffold.ActionResult,
+        *,
+        on_status: object = None,
+    ) -> None:
+        result.env_status.append("skipped (test)")
+
+    monkeypatch.setattr(scaffold, "_run_env_setup", _fake_env_setup)
+
     with pytest.raises(SystemExit) as exc:
         cli.main(["--version"])
     assert exc.value.code == 0
@@ -361,45 +332,52 @@ def test_cli_flags_and_non_interactive_validation(
             return False
 
     monkeypatch.setattr(sys, "stdin", _NonTTY())
-    assert cli.main(["init", "--no-sync"]) == 2
+    assert cli.main(["init"]) == 2
     capsys.readouterr()
 
-    with pytest.raises(SystemExit) as exc_bad:
-        cli.main(["init", "codex", "--no-sync"])
-    assert exc_bad.value.code == 2
+    removed_or_invalid_invocations = (
+        ["init", "codex"],
+        ["init", "claude", "--no-sync"],
+        ["init", "claude", "--force"],
+        ["init", "claude", "--name", "x"],
+        ["init", "claude", "-v"],
+        ["init", "claude", str(tmp_path)],
+        ["init", "--tool", "claude"],
+        ["update", "--force"],
+        ["update", str(tmp_path)],
+        ["doctor"],
+    )
+    for argv in removed_or_invalid_invocations:
+        with pytest.raises(SystemExit) as exc_bad:
+            cli.main(argv)
+        assert exc_bad.value.code == 2, f"Expected exit 2 for {argv}"
+        capsys.readouterr()
 
-    assert cli.main(["init", "claude", "--tool", "agy", "--no-sync"]) == 2
-    assert "Conflicting tool arguments" in capsys.readouterr().err
-
-    # Positional tool + path with compact grouped summary output.
     claude_dir = tmp_path / "p-claude"
-    assert cli.main(["init", "claude", str(claude_dir), "--no-sync"]) == 0
+    claude_dir.mkdir()
+    monkeypatch.chdir(claude_dir)
+    assert cli.main(["init", "claude"]) == 0
     out_claude = capsys.readouterr().out
     assert "Root files:" in out_claude
     assert "Framework:" in out_claude
     assert "Environment:" in out_claude
     assert "Next steps:" in out_claude
-    assert ".claude/skills/spec/SKILL.md" not in out_claude
+    assert (claude_dir / "CLAUDE.md").is_file()
+    assert (claude_dir / ".claude" / "settings.json").is_file()
 
-    # Verbose output lists individual created files.
-    agy_dir = tmp_path / "p-agy"
-    assert cli.main(["init", "agy", str(agy_dir), "--no-sync", "-v"]) == 0
-    out_agy = capsys.readouterr().out
-    assert "+ AGENTS.md" in out_agy
-    assert "+ .agents/hooks.json" in out_agy
-
-    # Backwards-compatible --tool flag without explicit path.
-    compat_dir = tmp_path / "p-compat"
-    compat_dir.mkdir()
-    monkeypatch.chdir(compat_dir)
-    assert cli.main(["init", "--tool", "claude", "--no-sync"]) == 0
-    assert (compat_dir / "CLAUDE.md").is_file()
-    capsys.readouterr()
-
-    assert cli.main(["doctor", str(claude_dir)]) == 0
-    capsys.readouterr()
-    assert cli.main(["update", str(claude_dir)]) == 0
+    assert cli.main(["update"]) == 0
     assert "Already up to date" in capsys.readouterr().out
+
+    assert cli.main(["init", "claude"]) == 1
+    assert "sdd4ml update" in capsys.readouterr().err
+
+    agy_dir = tmp_path / "p-agy"
+    agy_dir.mkdir()
+    monkeypatch.chdir(agy_dir)
+    assert cli.main(["init", "agy"]) == 0
+    capsys.readouterr()
+    assert (agy_dir / "AGENTS.md").is_file()
+    assert (agy_dir / ".agents" / "hooks.json").is_file()
 
 
 def test_git_status_ignores_local_agent_files(tmp_path: Path) -> None:
