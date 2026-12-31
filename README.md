@@ -1,129 +1,155 @@
-# Spec-Driven Development for Machine Learning (SDD4ML)
+# sdd4ml — Spec-Driven Development for Machine Learning
 
-`sdd4ml` is a stage-gated workflow framework for AI coding agents (**Claude Code** and **Antigravity**). It keeps problem framing, data contracts, and acceptance checks in human-approved specs, enforces DS/ML guardrails through lifecycle hooks and static checks, keeps notebooks Git-friendly, and guides decisions with a 9-card `ml-playbook`.
+AI coding agents are fast, but in data science fast often means quietly wrong: a leaky feature, a join that fans out, a lift quoted without its denominator, a notebook nobody can reproduce.
 
-$$
-[\textbf{Brainstorm}] \longrightarrow \textbf{Spec} \longrightarrow \textbf{Code} \longleftrightarrow \textbf{Run} \longrightarrow \textbf{Closeout}
-$$
+`sdd4ml` wraps **Claude Code** or **Antigravity** in a lightweight, stage-gated workflow so the agent works like a careful senior data scientist: agree on a spec first, implement against it, let *you* run it, and check the evidence before calling anything done.
 
-The `sdd4ml` Python package is only how you deliver the framework into a repository. Once initialized, every skill, hook, tool, and config file lives inside your project — **one harness per repo, no global skills or hooks, and no runtime dependency on `sdd4ml`**.
+```mermaid
+flowchart LR
+    B["Brainstorm<br/>(optional)"] --> S["Spec<br/>you approve"] --> C["Code"]
+    C <--> R["Run<br/>you execute"]
+    R --> D["Closeout"]
+```
 
----
+## Why use it
 
-## Quick Start
+- **The spec is the contract.** Every piece of work starts as `specs/<NN-name>.md` with falsifiable hypotheses or acceptance criteria, data contracts, and checks. No code is written until you approve it.
+- **You control execution.** The agent writes code, runs linters and small tests, and hands you the exact command. You run notebooks, training jobs, and anything that touches real systems; the agent then inspects the fresh outputs and figures before claiming a result.
+- **DS rigor is built in.** A 9-card ML playbook (problem framing → observability) and lifecycle hooks guard against the classic silent failures: leakage, join fan-out, unseeded randomness, missing denominators.
+- **Notebooks that play well with Git.** The agent edits plain Python files; Jupytext syncs them to `.ipynb`, and nbstripout keeps outputs out of commits.
+- **Everything lives in your repo.** `sdd4ml` only installs the framework. After `init`, every skill, hook, and tool is a plain file in your project — no global config and no runtime dependency on `sdd4ml`.
 
-**Prerequisites:** Linux, macOS, or WSL with `python3` and `git` (plus optional `soffice` and `pdftoppm` for slide previews).
+## Quick start
 
-### 1. Install `uv`
+**Prerequisites:** Linux, macOS, or WSL with `python3` and `git`. Optional: `soffice` and `pdftoppm` for slide previews.
 
 ```bash
+# 1. Install uv (other methods: https://docs.astral.sh/uv/getting-started/installation/)
 curl -LsSf https://astral.sh/uv/install.sh | sh
-```
 
-See the [`uv` docs](https://docs.astral.sh/uv/getting-started/installation/) for Homebrew, WSL, or other install methods.
-
-### 2. Install `sdd4ml`
-
-```bash
+# 2. Install sdd4ml
 uv tool install git+https://github.com/rodrigoparente/sdd4ml.git
-```
 
-### 3. Initialize a project
-
-```bash
+# 3. Create and initialize a project (pick one harness)
 mkdir my-ds-project && cd my-ds-project
 git init
-sdd4ml init claude    # Claude Code -> .claude/ + CLAUDE.md
-# or:
-sdd4ml init agy       # Antigravity -> .agents/ + AGENTS.md
+sdd4ml init claude    # Claude Code  → .claude/ + CLAUDE.md
+sdd4ml init agy       # Antigravity  → .agents/ + AGENTS.md
+
+# 4. Start JupyterLab for running notebooks
 uv run jupyter lab
 ```
 
-On first launch in Claude Code, you will see a standard workspace trust prompt because `.claude/settings.json` configures project hooks and `.claude/skills/` adds project skills — approving it once enables the guardrails for that repo.
+Then open the repo in your agent and talk in plain language (or call a skill directly with `/<skill>`):
 
-Open the repo in **Claude Code** or **Antigravity** and start in plain language (or `/<skill>`):
-- *"Let's brainstorm how to approach dataset X / problem Y"*
-- *"Write a spec to explore the data in table X"*
-- *"Build a baseline model against the approved spec and evaluate it"*
+- *"Let's brainstorm how to predict churn from the events table."*
+- *"Write a spec to explore the data in `data/orders.parquet`."*
+- *"Approved, implement it."*
 
----
+> **Claude Code:** the first launch shows a workspace trust prompt, because `.claude/settings.json` registers project hooks. Approve it once to enable the guardrails.
+
+## How a project flows
+
+| Stage | You say | The agent | You get |
+|---|---|---|---|
+| **Brainstorm** *(optional)* | "Let's brainstorm how to approach X" | Challenges the premise, asks one decision at a time, compares 2–3 paths (including *don't build*) with a recommendation | Decisions in chat, or a design brief for the spec |
+| **Spec** | "Write a spec for a churn baseline" | Drafts `specs/01-churn-baseline.md` as `Status: draft` with hypotheses, data contracts, approach, and checks | A spec to review; reply *"approved"* to lock it |
+| **Code** | "Implement it" | Works step by step in `notebooks/py/`, `src/`, and `tests/`, running Ruff, pytest, and AST checks as it goes | The changes, each check's status, and the exact command to run |
+| **Run** | *(you run the notebook or job)* | Reads the fresh outputs and figures and replies with a scorecard vs. baseline, error and slice diagnosis, and the recommended next move | An evidence-based verdict: iterate, revise the spec, report, or close out |
+| **Closeout** | "Close it out" | Confirms every check, writes verified findings into the notebook, marks the spec `done`, and refreshes `specs/context.md` | A finished, documented piece of work |
+
+The agent finishes one stage and stops, so nothing runs ahead of your approval. To chain stages, say so explicitly (e.g., *"approved, implement it"*).
+
+## Skills
+
+| Skill | What it does | Output |
+|---|---|---|
+| `brainstorm` | Thinking partner: challenges premises and compares approaches | Chat summary or design brief |
+| `spec` | Drafts a verifiable agreement from DS or engineering templates | `specs/<NN-name>.md` |
+| `code` | Implements an approved spec or a bug fix, then verifies it | `notebooks/py/`, `src/`, `tests/` |
+| `review` | Independent, read-only audit of a spec, diff, notebook, report, or deck | Ranked findings in chat |
+| `report` | Decision-first memo from verified results (optional `.docx` export) | `docs/reports/<NN-name>.md` |
+| `research` | Cited technical brief from the web, arXiv, and Semantic Scholar | `docs/research/<NN-name>.md` |
+| `presentation` | Editable slide deck with presenter or study notes | `docs/presentations/<name>.pptx` |
+| `code-graph` | Static map of execution flows across DAGs, notebooks, CLIs/APIs, and scripts | `docs/code-graph/<name>.html` + `.md` |
+
+Every stage draws on the **ML playbook**: nine standard cards the agent consults as a blind-spot checklist — `01`–`06` cover the DS lifecycle (framing, data audit, preparation, modeling, evaluation, experimentation) and `07`–`09` cover engineering (system design, reliability, observability).
+
+The packages for exporting documents (`python-pptx`, `lxml`, `pypandoc-binary`) are never installed automatically: `presentation` and `report` ask before running `uv sync --group docs`.
+
+## Guardrails
+
+Hooks run automatically at three points:
+
+| When | What happens |
+|---|---|
+| **Before a tool runs** | Blocks access to secrets (`.env*`, except `.env.example`/`.env.template`) and `~/.ssh`, direct reads or edits of raw `.ipynb` files, destructive commands (`rm -rf` on project folders, `git push --force`, `git reset --hard`, `git clean -f`), and edits to `done` specs. |
+| **After an edit** | Formats and lints Python with Ruff, syncs notebooks with Jupytext, runs AST checks, and lints specs (missing `Status`, leftover `[OPEN]`/`*(proposed)*` in approved specs, empty `## Checks`, `TBD` placeholders). |
+| **At session start** | Warns about missing tools or a missing nbstripout filter, and lists open specs plus approved specs whose notebooks have already been executed. |
+
+The AST checks flag `.merge()` without `validate=`, `merge_asof()` without `direction="backward"`, silent `except` blocks, `sample()`/`train_test_split()` without `random_state=`, and wall-clock calls like `datetime.now()` in `src/`.
+
+## Notebooks
+
+The agent never touches `.ipynb` files directly:
+
+1. It edits `notebooks/py/<NN-name>.py` (Jupytext percent format), which Jupytext pairs with `notebooks/<NN-name>.ipynb`.
+2. You run the `.ipynb` in JupyterLab.
+3. The agent reads the executed outputs through `nb_summary.py` and inspects the saved figures in `docs/figures/`.
+4. nbstripout strips outputs on commit, so at closeout the agent writes the verified findings into markdown cells, where they survive in Git.
+
+## Project layout
+
+Folders are created as you need them:
+
+```text
+specs/        <NN-name>.md (draft → approved → done) and context.md (project overview)
+notebooks/    py/<NN-name>.py ↔ <NN-name>.ipynb
+src/          reusable modules and thin entrypoints
+tests/        focused contract, smoke, and regression tests
+data/         local datasets, run logs, and outputs (git-ignored)
+models/       saved models and artifacts (git-ignored)
+docs/         figures/, plus optional reports/, research/, presentations/, code-graph/
+```
 
 ## Commands
 
 ### `sdd4ml init [claude|agy]`
 
-Initializes the current directory for **one** harness (`CLAUDE.md` + `.claude/` for `claude`; `AGENTS.md` + `.agents/` for `agy`) and sets up the DS workspace (`pyproject.toml`, `jupytext.toml`, `.gitattributes`, `.gitignore`, `.venv`, and `nbstripout`). Preserves existing `pyproject.toml`, `jupytext.toml`, `.gitattributes`, and `.gitignore`. Omitting `claude | agy` prompts interactively; mixing harnesses in one repo is blocked. By default, local harness files (`.claude/` + `CLAUDE.md` or `.agents/` + `AGENTS.md`), `.sdd4ml.json`, `.venv/`, caches, `data/`, and `models/` are added to `.gitignore` so AI tooling stays local (remove those entries if your team wants them tracked).
+Sets up the current directory for **one** agent harness (it prompts if you omit it, and refuses to mix harnesses in one repo):
+
+- Installs the skills, playbook, hooks, tools, and `CLAUDE.md` or `AGENTS.md`.
+- Creates `pyproject.toml` (dev tools plus an optional `docs` group), `jupytext.toml`, `.gitattributes`, and `.gitignore`. Files that already exist are preserved; missing `.gitignore` and nbstripout entries are appended.
+- Runs `uv sync` and installs the nbstripout Git filter (this step needs a Git repo).
+
+By default the harness files, `.sdd4ml.json`, `data/`, and `models/` are git-ignored so AI tooling stays local. Remove those entries if your team wants to share them.
 
 ### `sdd4ml update`
 
-Refreshes the current repository's managed framework files (skills, playbook, hooks, tools, and `CLAUDE.md` / `AGENTS.md`) from your **currently installed** `sdd4ml` version and removes obsolete files from older versions. Does **not** upgrade the `sdd4ml` package itself and never touches `pyproject.toml`, `.gitignore`, `specs/`, `src/`, or `notebooks/`.
+Refreshes the framework files from your **installed** `sdd4ml` version and removes files dropped in newer versions. It never touches `pyproject.toml`, `.gitignore`, `specs/`, `src/`, or `notebooks/`.
 
 ### `sdd4ml audit`
 
-Audits the current directory and writes a self-contained Markdown dossier (`.sdd4ml-audit.md`) containing a 4-axis rubric, deterministic checks (`ast_checks.py`, `check_notebook.py`, deck validation, `git log` workflow signals), and size-capped artifact snapshots. Read-only and pure stdlib — never reads `.env*`, `data/`, or `models/`. Open Claude Code or Antigravity (inside the DS repo, or copy the file into `sdd4ml`) and ask it to analyze `.sdd4ml-audit.md`.
+Writes `.sdd4ml-audit.md`: a self-contained dossier with a scoring rubric, deterministic checks (AST, notebook, deck validation, Git workflow signals), and size-capped snapshots of your artifacts. It is read-only and never reads `.env*`, `data/`, or `models/`. Ask your agent to analyze the file to get feedback on the project and on the framework itself.
 
-### Upgrading `sdd4ml` itself
+### Upgrading
 
-Updating the CLI package and updating an existing project are two separate steps:
-
-```bash
-# 1. Upgrade the installed sdd4ml package from GitHub
-uv tool upgrade sdd4ml --reinstall
-
-# 2. (Optional) Refresh an existing project's framework files
-cd my-ds-project
-sdd4ml update
-```
-
-Developing `sdd4ml` locally? Install in editable mode so edits take effect immediately without reinstalling:
+Upgrading the CLI and refreshing a project are separate steps:
 
 ```bash
-uv tool install --editable /path/to/sdd4ml
+uv tool upgrade sdd4ml --reinstall   # 1. upgrade the installed package
+cd my-ds-project && sdd4ml update    # 2. refresh a project's framework files
 ```
 
----
-
-## Inside the Framework
-
-- **Stage-gated workflow (`CLAUDE.md` / `AGENTS.md`):** Optional `brainstorm` → human-approved `spec` → scoped `code` ↔ user-executed **Run** (agent inspects fresh outputs and figures) → `closeout` (updates evergreen `specs/context.md`).
-- **Git-friendly notebooks:** Agents edit percent-format Python files in `notebooks/py/<NN-name>.py`, synced via [Jupytext](https://jupytext.readthedocs.io/) to `notebooks/<NN-name>.ipynb`. [`nbstripout`](https://github.com/kynan/nbstripout) strips outputs on commit while keeping executed outputs readable via `nb_summary.py`.
-- **Built-in guardrails:** Hooks block `.env*`, `~/.ssh`, and raw `.ipynb` edits, run Ruff/Jupytext/spec checks after edits, and surface open specs on session start. Static AST checks catch `.merge()` without `validate=`, `merge_asof()` without `direction="backward"`, silent `except`, unseeded `sample`/`train_test_split`, and wall-clock calls in `src/`.
-
-### Skills & `ml-playbook`
-
-| Skill | Role | Deliverable |
-|---|---|---|
-| `brainstorm` | Thinking partner: challenges premises, compares paths with recommendations | Chat summary or Design brief (→ `spec`) |
-| `spec` | Drafts a verifiable agreement using DS or engineering templates | `specs/<NN-name>.md` |
-| `code` | Implements an approved spec + verifies with Ruff, Pytest & AST checks | `notebooks/`, `src/`, `tests/` |
-| `review` | Isolated read-only audit of specs, diffs, notebooks, reports, or presentations | Ranked findings in chat |
-| `report` | Decision-first memo from verified runs (optional `.docx` export) | `docs/reports/<NN-name>.md` |
-| `research` | Technical brief from web, arXiv & Semantic Scholar (`quick` or `deep`) | `docs/research/<NN-name>.md` |
-| `presentation` | Editable `.pptx` slide deck (`auto` or `guided`) | `docs/presentations/<name>.pptx` |
-| `code-graph` | Static AST map of DAGs, notebooks, CLI/API handlers & scripts | `docs/code-graph/<name>.html` & `.md` |
-
-All workflow stages draw on **`ml-playbook`** (9 cards: `01`–`06` analytical/DS lifecycle; `07`–`09` system design, reliability, and observability). Optional document export packages (`python-pptx`, `lxml`, `pypandoc-binary`) are never installed automatically — `presentation` and `report` check your project's `.venv` and ask before running `uv sync --group docs`.
-
-### Project Layout
-
-Created lazily as you work:
-
-```text
-specs/          <NN-name>.md (draft | approved | done) & context.md
-notebooks/      notebooks/py/<NN-name>.py ↔ notebooks/<NN-name>.ipynb
-src/            reusable Python modules and thin entrypoints
-tests/          focused contract, smoke & regression tests
-models/         saved weights & artifacts (git-ignored)
-data/           local datasets, run logs & outputs (git-ignored)
-docs/           figures/ (plus optional reports/, presentations/, research/, code-graph/)
-```
-
----
-
-## Developing `sdd4ml`
+## Contributing
 
 ```bash
+uv tool install --editable /path/to/sdd4ml   # local edits take effect immediately
 uv sync
 uv run --no-sync pytest
 uv run --no-sync ruff check . && uv run --no-sync ruff format --check .
 ```
+
+## License
+
+See [LICENSE](LICENSE).
