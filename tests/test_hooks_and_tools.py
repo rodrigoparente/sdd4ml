@@ -511,7 +511,7 @@ def test_session_start_open_and_executed_specs(tmp_path: Path) -> None:
     summaries, approved = session_start._open_specs(tmp_path)
     assert len(summaries) == 3
     assert all("04-done" not in s for s in summaries)
-    assert session_start._executed_open_specs(tmp_path, approved) == ["01-run"]
+    assert session_start._executed_open_specs(tmp_path, approved) == ["01-run", "02-reported"]
 
 
 def test_code_skeleton_passes_notebook_checks() -> None:
@@ -914,6 +914,8 @@ def test_session_start_nbstripout_warning_uses_no_sync(
         "head .env.local",
         "cat ~/.ssh/id_rsa",
         "cat notebooks/01-eda.ipynb",
+        "cat notebooks/01-git-log.ipynb",
+        "head notebooks/02-jupyter-demo.ipynb",
     ],
 )
 def test_pre_tool_blocks_dangerous_commands(cmd: str, tmp_path: Path) -> None:
@@ -928,6 +930,8 @@ def test_pre_tool_blocks_dangerous_commands(cmd: str, tmp_path: Path) -> None:
         "cat .env.example",
         "ENV=1 uv run --no-sync pytest",
         "uv run --no-sync python .claude/tools/nb_summary.py notebooks/01-eda.ipynb",
+        "git diff notebooks/01-eda.ipynb",
+        "uv run jupytext --sync notebooks/py/01-eda.py",
         "rm -rf /tmp/preview-123",
         'rm -f "$OUT"/*.pdf "$OUT"/slide*.png',
     ],

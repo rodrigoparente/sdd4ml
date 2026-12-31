@@ -95,12 +95,11 @@ def _notebook_has_outputs(nb_path: Path) -> bool:
 
 
 def _executed_open_specs(root: Path, approved_stems: list[str]) -> list[str]:
-    """Return approved stems with executed `.ipynb` outputs and no report yet."""
+    """Return approved stems with executed `.ipynb` outputs."""
     return [
         stem
         for stem in approved_stems
         if _notebook_has_outputs(root / "notebooks" / f"{stem}.ipynb")
-        and not (root / "docs" / "reports" / f"{stem}.md").is_file()
     ]
 
 
@@ -114,7 +113,9 @@ def main(argv: list[str] | None = None) -> None:
     if open_specs:
         messages.append(f"Open specs: {', '.join(open_specs)}")
     if executed := _executed_open_specs(ctx.root, approved_stems):
-        messages.append(f"Executed open specs: {', '.join(executed)}")
+        messages.append(
+            f"Approved specs with executed notebooks (run check or closeout pending): {', '.join(executed)}"
+        )
     emit_session_start("\n".join(messages), fmt=fmt)
 
 

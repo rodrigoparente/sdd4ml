@@ -4,19 +4,19 @@ Single canonical source of DS and MLE standards consulted inside active workflow
 
 Consult whichever cards apply to the live task (typically 1–3; skip cards that don't fit). Use each card's `## Spec & Checks` as a risk-proportional blind-spot checklist — select the load-bearing invariants whose silent failure would invalidate the current stage, skip redundant checks already enforced by libraries or tests, and add task-specific domain checks as needed. Never run standalone, replace a workflow skill, add a handoff, or override `specs/<NN-name>.md` or execution boundaries. Each card follows the same three sections: `Key Questions` (`brainstorm`), `Standards & Traps` (`code`/`review`/`report`), and `Spec & Checks` (`spec`).
 
-| Card | Load when working on… | Typical stages |
-|---|---|---|
-| **Analytical / DS Track** | | |
-| `references/01-problem-framing.md` | Decision served, ML vs. non-ML gate, unit/scope, proxy/exposure bias, error costs, ownership | `brainstorm`, `spec`, `review`, `report` |
-| `references/02-data-audit.md` | Discovery quarantine, grain/joins, point-in-time provenance, Simpson's paradox, nulls, tails | `brainstorm`, `spec`, `code`, `review` |
-| `references/03-data-preparation.md` | Structure splits, future-target perturbation, scope-before-transform, cold-start priors, scaling | `brainstorm`, `spec`, `code`, `review` |
-| `references/04-modeling.md` | Baseline ladder, info vs. complexity isolation, tuning skepticism, ablations, policy guardrails | `brainstorm`, `spec`, `code`, `review` |
-| `references/05-evaluation-triage.md` | Paired block CIs, slice/error decomposition, behavioral QA, calibration, backward triage | `brainstorm`, `spec`, `code`, `review`, `report` |
-| `references/06-experimentation.md` | Online A/B, randomization/interference, ITT denominators, power/MDE, SRM, rollout bar | `brainstorm`, `spec`, `code`, `review`, `report` |
-| **Engineering / MLE Track** | | |
-| `references/07-system-design.md` | Consumers, contracts, simplest architecture, thin entrypoints, config/secrets, failure policy | `brainstorm`, `spec`, `code`, `review`, `report` |
-| `references/08-reliability-delivery.md` | Re-run safety, idempotency, backfills, train/serve parity, versioned bundles, rollback, smoke checks | `brainstorm`, `spec`, `code`, `review`, `report` |
-| `references/09-observability-maintenance.md` | Layered health/freshness/drift checks, structural shift vs. decay, audit logs, retrain QA gates | `brainstorm`, `spec`, `code`, `review`, `report` |
+| Card | Load when working on… |
+|---|---|
+| **Analytical / DS Track** | |
+| `references/01-problem-framing.md` | Decision served, ML vs. non-ML gate, unit/scope, proxy/exposure bias, error costs, ownership |
+| `references/02-data-audit.md` | Discovery quarantine, grain/joins, point-in-time provenance, Simpson's paradox, nulls, tails |
+| `references/03-data-preparation.md` | Structure splits, future-target perturbation, scope-before-transform, cold-start priors, scaling |
+| `references/04-modeling.md` | Baseline ladder, info vs. complexity isolation, tuning skepticism, ablations, policy guardrails |
+| `references/05-evaluation-triage.md` | Paired block CIs, slice/error decomposition, behavioral QA, calibration, backward triage |
+| `references/06-experimentation.md` | Online A/B, randomization/interference, ITT denominators, power/MDE, SRM, rollout bar |
+| **Engineering / MLE Track** | |
+| `references/07-system-design.md` | Consumers, contracts, simplest architecture, thin entrypoints, config/secrets, failure policy |
+| `references/08-reliability-delivery.md` | Re-run safety, idempotency, backfills, train/serve parity, versioned bundles, rollback, smoke checks |
+| `references/09-observability-maintenance.md` | Layered health/freshness/drift checks, structural shift vs. decay, audit logs, retrain QA gates |
 
 ## Cross-Cutting Principles
 

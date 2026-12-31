@@ -41,7 +41,7 @@ _DESTRUCTIVE_GIT_PATTERNS = (
 _SSH_CMD_RE = re.compile(r"(?:~|\$HOME|\$\{HOME\}|/)\.ssh(?:/|\b)")
 _ENV_TOKEN_RE = re.compile(r"(?:^|[\s\"'=/])(\.env[^\s\"'`;|&<>()]*)")
 _NB_CMD_RE = re.compile(r"notebooks/[^\s\"'`;|&<>()]*\.ipynb\b", re.IGNORECASE)
-_ALLOWED_NB_TOOLS = ("nb_summary.py", "jupytext", "nbstripout", "jupyter", "git")
+_ALLOWED_NB_TOOL_RE = re.compile(r"\b(?:nb_summary\.py|jupytext|nbstripout|jupyter|git)\b")
 _DANGEROUS_RM_TARGETS = frozenset(
     {
         "/",
@@ -188,8 +188,8 @@ def _blocked_env_in_command(command: str) -> str:
 def _blocked_notebook_in_segment(segment: str) -> str:
     if not _NB_CMD_RE.search(segment):
         return ""
-    low = segment.lower()
-    if any(tool in low for tool in _ALLOWED_NB_TOOLS):
+    low = _NB_CMD_RE.sub(" ", segment).lower()
+    if _ALLOWED_NB_TOOL_RE.search(low):
         return ""
     return (
         "Blocked direct shell access to raw notebook (.ipynb). "

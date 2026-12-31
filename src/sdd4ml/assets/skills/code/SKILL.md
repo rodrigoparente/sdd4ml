@@ -1,6 +1,6 @@
 ---
 name: code
-description: "Implements or fixes code against an approved spec step by step, then verifies with Ruff, pytest, AST checks, and diff audit. Use for approved specs or non-trivial bugs. Not for drafting specs or reports."
+description: "Implements or fixes code against an approved spec step by step, then verifies with Ruff, pytest, AST checks, and diff audit. Use for approved specs or bug fixes. Not for drafting specs or reports."
 user-invocable: true
 argument-hint: "[NN-name]"
 ---
@@ -12,7 +12,7 @@ Implement or fix code for `specs/<NN-name>.md` cleanly, reproducibly, and strict
 ## Process
 
 1. **Check the gate & load context.**
-   - New work needs an `approved` spec (apply a just-given approval per `{{INSTRUCTIONS_FILE}}` first).
+   - New work needs an `approved` spec (apply a just-given approval per `{{INSTRUCTIONS_FILE}}` first); bug fixes follow the bug-fix rule in `{{INSTRUCTIONS_FILE}}`.
    - Read `specs/context.md` (if present), the spec, target files and callers (suggest `/code-graph` if multi-module flow is unclear), and prior outputs (`nb_summary.py`, `data/` logs).
    - Consult applicable `ml-playbook` cards (`{{AGENT_DIR}}/playbook/README.md`).
    - If the spec touches a notebook, read `references/notebooks.md`.
@@ -27,7 +27,7 @@ Implement or fix code for `specs/<NN-name>.md` cleanly, reproducibly, and strict
 
 3. **Verify proportionally to `## Checks`.** Separate **code-logic verification** from **notebook tripwires**:
    - *Code logic (`src/` + `tests/test_<name>.py`):* test anti-leakage perturbation, scope-before-transform, boundary/null handling, determinism, monotonicity, and idempotency via agent-runnable `pytest` on pure functions in `src/`.
-   - *Notebooks (`notebooks/py/<NN-name>.py`):* keep only 3–5 lightweight inline `assert`s strictly on external/real-data assumptions that can fail silently — never tautological asserts or unit-test suites inside notebooks.
+   - *Notebooks:* only real-data tripwire `assert`s per `references/notebooks.md` — never tautological asserts or unit-test suites inside notebooks.
 
 4. **Follow the spec; do not edit it.** If an assumption or contract breaks (missing column, anomaly, better approach), stop and propose the exact spec edit per `{{INSTRUCTIONS_FILE}}`. If it invalidates the direction itself, suggest `/brainstorm`.
 

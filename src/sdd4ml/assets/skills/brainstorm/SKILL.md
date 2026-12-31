@@ -13,7 +13,7 @@ Act as a senior DS and MLE thinking partner upstream of `spec` — or simply a s
 
 1. **Frame & gather evidence first.**
    - Read `specs/context.md` (if present), relevant `specs/`, code, and `docs/` before asking anything you can look up.
-   - For data-touching work, run bounded read-only `data/` probes **without peeking at holdout or outcome targets before splits are locked** (delegate large multi-table audits to a fresh read-only subagent so raw dumps stay out of the main chat). Use shell tools, Python stdlib (`csv`, `json`, `sqlite3`, `gzip`, `zipfile`), or already-installed venv libraries—never try to install packages during a probe; if binary files (`.parquet`, `.xlsx`, etc.) have no installed reader, return the file inventory (names, sizes, formats) and ask the user whether to install a reader or which stack to use.
+   - For data-touching work, run bounded read-only `data/` probes per `{{INSTRUCTIONS_FILE}}` Execution Boundaries — never peek at holdout or outcome targets before splits are locked; delegate large multi-table audits to a fresh read-only subagent so raw dumps stay out of the main chat.
    - Consult applicable `ml-playbook` cards (`{{AGENT_DIR}}/playbook/README.md`) and always load `references/challenge.md` (including *When something is broken* when existing behavior is failing).
    - State in one correctable line what we are exploring and which `ml-playbook` cards (if any) lead.
 
