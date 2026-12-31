@@ -6,6 +6,7 @@ import ast
 import heapq
 import re
 import shlex
+import textwrap
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -39,6 +40,8 @@ _SCRIPT_KEYS = frozenset(
         "arguments",
     }
 )
+_SKIP_DETAIL_KEYS = frozenset({"task_id", "dag", "task_group"})
+_MAX_DETAIL_LEN = 400
 
 
 @dataclass
@@ -226,6 +229,47 @@ def _link_lambda(
     return target, build_call_steps(calls, ctx)
 
 
+def _format_detail_value(expr: ast.expr) -> str:
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        text = textwrap.dedent(expr.value).strip() or '""'
+    else:
+        text = unparse(expr).strip()
+    return f"{text[: _MAX_DETAIL_LEN - 1]}…" if len(text) > _MAX_DETAIL_LEN else text
+
+
+def _extract_task_details(
+    call: ast.Call, operator: str, target_symbol_id: str | None
+) -> dict[str, str]:
+    skip_first = bool(
+        operator.endswith("Operator")
+        and call.args
+        and kwarg(call, "task_id") is None
+        and literal_str(call.args[0])
+    )
+    pos_args = call.args[1:] if skip_first else call.args
+    details: dict[str, str] = {}
+    splats: list[str] = []
+    for kw in call.keywords:
+        if kw.arg is None:
+            splats.append(unparse(kw.value).strip())
+            continue
+        if kw.arg in _SKIP_DETAIL_KEYS:
+            continue
+        if (
+            kw.arg == "python_callable"
+            and target_symbol_id is not None
+            and isinstance(kw.value, (ast.Name, ast.Attribute))
+        ):
+            continue
+        details[kw.arg] = _format_detail_value(kw.value)
+    if pos_args:
+        key = "positional_args" if "args" in details else "args"
+        details[key] = ", ".join(_format_detail_value(a) for a in pos_args)
+    if splats:
+        details["**kwargs"] = ", ".join(splats)
+    return details
+
+
 def task_to_flow_node(task: TaskDef, flow_id: str, pf: ParsedFile, ctx: ProjectContext) -> FlowNode:
     """Link a task to a project function (`@task`, callable, partial, lambda) or script file."""
     node = FlowNode(
@@ -248,13 +292,15 @@ def task_to_flow_node(task: TaskDef, flow_id: str, pf: ParsedFile, ctx: ProjectC
         sym = ctx.symbols[sym_id]
         _add_task_caller(sym, task, pf, flow_id)
         node.target_symbol_id, node.steps = sym_id, symbol_steps(sym, ctx)
-        return node
-    if isinstance(py_callable, ast.Lambda):
+    elif isinstance(py_callable, ast.Lambda):
         target, steps = _link_lambda(py_callable, task, flow_id, pf, ctx)
         if steps:
             node.target_symbol_id, node.steps = target, steps
-            return node
-    if task.call_node is not None and (target_file := _script_target(task.call_node, pf.path, ctx)):
+    elif task.call_node is not None and (
+        target_file := _script_target(task.call_node, pf.path, ctx)
+    ):
         ctx.referenced_script_files.add(target_file)
         node.target_file = target_file
+    if task.call_node is not None:
+        node.details = _extract_task_details(task.call_node, task.operator, node.target_symbol_id)
     return node

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -236,10 +237,10 @@ def _node_purpose(
 
 
 def _node_steps(node: FlowNode, flows_by_id: dict[str, Flow]) -> list[StepItem]:
-    if node.steps:
-        return node.steps
+    if own := [*node.bootstrap_steps, *node.steps]:
+        return own
     if node.sub_flow_id and (sub := flows_by_id.get(node.sub_flow_id)):
-        return [s for sn in sub.nodes for s in sn.steps]
+        return [s for sn in sub.nodes for s in (*sn.bootstrap_steps, *sn.steps)]
     return []
 
 
@@ -425,6 +426,7 @@ def _file_edges(graph: ProjectGraph) -> list[tuple[str, str, int, list[str]]]:
                 _record_file_edge(raw, valid_files, fl.file, node.target_file, label)
             if node.target_symbol_id and (tgt := graph.symbols.get(node.target_symbol_id)):
                 _record_file_edge(raw, valid_files, fl.file, tgt.file, tgt.name)
+            _collect_step_edges(node.bootstrap_steps, fl.file, graph.symbols, valid_files, raw)
             _collect_step_edges(node.steps, fl.file, graph.symbols, valid_files, raw)
 
     out: list[tuple[str, str, int, list[str]]] = []
@@ -449,7 +451,7 @@ def _flow_target_modules(fl: Flow, symbols: dict[str, Symbol]) -> list[str]:
             and sym.file != fl.file
         ):
             mods.add(sym.file)
-        stack = list(node.steps)
+        stack = [*node.bootstrap_steps, *node.steps]
         while stack:
             step = stack.pop()
             if (
@@ -510,6 +512,61 @@ def _render_module_dependencies(graph: ProjectGraph) -> list[str]:
     return lines
 
 
+def _build_flow_reach_index(
+    graph: ProjectGraph,
+) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    sym_flows: dict[str, set[str]] = {}
+    parent_flows: dict[str, set[str]] = {}
+    for fl in graph.flows:
+        for node in fl.nodes:
+            if node.target_symbol_id:
+                sym_flows.setdefault(node.target_symbol_id, set()).add(fl.id)
+            if node.sub_flow_id:
+                parent_flows.setdefault(node.sub_flow_id, set()).add(fl.id)
+            for step in (*node.bootstrap_steps, *node.steps):
+                if step.target_symbol_id:
+                    sym_flows.setdefault(step.target_symbol_id, set()).add(fl.id)
+    return sym_flows, parent_flows
+
+
+def _ancestor_flows(
+    seed: set[str], parent_flows: dict[str, set[str]], flows_by_id: dict[str, Flow]
+) -> set[str]:
+    visited = {fid for fid in seed if fid in flows_by_id}
+    queue = deque(visited)
+    while queue:
+        fid = queue.popleft()
+        for parent in parent_flows.get(fid, ()):
+            if parent in flows_by_id and parent not in visited:
+                visited.add(parent)
+                queue.append(parent)
+    return visited
+
+
+def _reached_flow_titles(
+    sym: Symbol,
+    graph: ProjectGraph,
+    flows_by_id: dict[str, Flow],
+    sym_flows: dict[str, set[str]],
+    parent_flows: dict[str, set[str]],
+) -> list[str]:
+    visited_syms = {sym.id}
+    queue = deque([sym.id])
+    reached: set[str] = set()
+    while queue:
+        sid = queue.popleft()
+        reached.update(sym_flows.get(sid, ()))
+        for cb in graph.symbols[sid].called_by:
+            if cb.kind == "function" and cb.caller_id in graph.symbols:
+                if cb.caller_id not in visited_syms:
+                    visited_syms.add(cb.caller_id)
+                    queue.append(cb.caller_id)
+            elif cb.flow_id and cb.flow_id in flows_by_id:
+                reached.add(cb.flow_id)
+    expanded = _ancestor_flows(reached, parent_flows, flows_by_id)
+    return sorted({flows_by_id[fid].title for fid in expanded})
+
+
 def _render_shared_symbols(graph: ProjectGraph) -> list[str]:
     ranked = sorted(
         (sym for sym in graph.symbols.values() if sym.called_by),
@@ -518,6 +575,7 @@ def _render_shared_symbols(graph: ProjectGraph) -> list[str]:
     if not ranked:
         return []
     flows_by_id = {fl.id: fl for fl in graph.flows}
+    sym_flows, parent_flows = _build_flow_reach_index(graph)
     lines = [
         "",
         "## Shared symbols (blast radius)",
@@ -526,13 +584,7 @@ def _render_shared_symbols(graph: ProjectGraph) -> list[str]:
         "| --- | --- | --- | --- |",
     ]
     for sym in ranked:
-        flow_labels = sorted(
-            {
-                flows_by_id[cb.flow_id].title
-                for cb in sym.called_by
-                if cb.flow_id and cb.flow_id in flows_by_id
-            }
-        )
+        flow_labels = _reached_flow_titles(sym, graph, flows_by_id, sym_flows, parent_flows)
         flows_cell = ", ".join(_md_code(lbl) for lbl in flow_labels) if flow_labels else "-"
         lines.append(
             f"| {_md_code(sym.qualname)} | {_md_code(f'{sym.file}:{sym.line}')} "

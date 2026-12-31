@@ -653,3 +653,383 @@ def test_viewer_html_has_blast_radius_toggle() -> None:
     )
     assert "Blast radius" in viewer
     assert "collectBlast" in viewer
+
+
+def test_script_guard_delegation_anywhere_and_bootstrap_steps(tmp_path: Path) -> None:
+    # Delegated local call not at the end of guard body, with pre-main setup & post-main exit.
+    parsed, ctx = _parse_project(
+        tmp_path / "mid",
+        {
+            "job.py": (
+                "import logging\n"
+                "import sys\n"
+                "def setup():\n"
+                "    return 1\n"
+                "def parse_args():\n"
+                "    return {}\n"
+                "def work():\n"
+                "    return 2\n"
+                "def run_job(args):\n"
+                "    return work()\n"
+                'if __name__ == "__main__":\n'
+                "    logging.basicConfig()\n"
+                "    setup()\n"
+                "    args = parse_args()\n"
+                "    rc = run_job(args)\n"
+                "    sys.exit(rc)\n"
+            )
+        },
+    )
+    flows = ScriptAdapter().extract(parsed[0], ctx)
+    assert len(flows) == 1
+    node = flows[0].nodes[0]
+    assert node.target_symbol_id == ctx.symbols_by_qualname["job.run_job"]
+    assert [s.callee for s in node.steps] == ["work"]
+    assert [s.callee for s in node.bootstrap_steps] == [
+        "logging.basicConfig",
+        "setup",
+        "parse_args",
+    ]
+    assert all(s.condition == "" for s in node.bootstrap_steps)
+
+    # try/with delegation ignores except-branch local calls; wrappers excluded; arg calls kept.
+    parsed2, ctx2 = _parse_project(
+        tmp_path / "wrapped",
+        {
+            "app.py": (
+                "import asyncio\n"
+                "import contextlib\n"
+                "def parse_args():\n"
+                "    return 1\n"
+                "def handle_err():\n"
+                "    return 0\n"
+                "def cleanup():\n"
+                "    return 0\n"
+                "def main(args):\n"
+                "    return args\n"
+                'if __name__ == "__main__":\n'
+                "    with contextlib.nullcontext():\n"
+                "        try:\n"
+                "            raise SystemExit(asyncio.run(main(parse_args())))\n"
+                "        except Exception:\n"
+                "            handle_err()\n"
+                "    cleanup()\n"
+            )
+        },
+    )
+    node2 = ScriptAdapter().extract(parsed2[0], ctx2)[0].nodes[0]
+    assert node2.target_symbol_id == ctx2.symbols_by_qualname["app.main"]
+    assert [s.callee for s in node2.bootstrap_steps] == ["contextlib.nullcontext", "parse_args"]
+
+    # Nested wrappers with no pre-main calls yield empty bootstrap_steps.
+    parsed3, ctx3 = _parse_project(
+        tmp_path / "pure_wrap",
+        {
+            "w.py": (
+                "import asyncio\n"
+                "def main():\n"
+                "    return 0\n"
+                'if __name__ == "__main__":\n'
+                "    raise SystemExit(asyncio.run(main()))\n"
+            )
+        },
+    )
+    node3 = ScriptAdapter().extract(parsed3[0], ctx3)[0].nodes[0]
+    assert node3.target_symbol_id == ctx3.symbols_by_qualname["w.main"]
+    assert node3.bootstrap_steps == []
+
+    # Mutually exclusive branches calling different local functions keep guard as flow root.
+    parsed4, ctx4 = _parse_project(
+        tmp_path / "branch",
+        {
+            "b.py": (
+                "mode = 'train'\n"
+                "def train():\n"
+                "    return 1\n"
+                "def evaluate():\n"
+                "    return 2\n"
+                'if __name__ == "__main__":\n'
+                "    if mode == 'train':\n"
+                "        train()\n"
+                "    else:\n"
+                "        evaluate()\n"
+            )
+        },
+    )
+    node4 = ScriptAdapter().extract(parsed4[0], ctx4)[0].nodes[0]
+    assert node4.target_symbol_id is None
+    conds = {s.callee: s.condition for s in node4.steps}
+    assert conds["train"] == "mode == 'train'"
+    assert conds["evaluate"] == "not mode == 'train'"
+    assert all("__main__" not in s.condition for s in node4.steps)
+
+    # Guard with `raise ValueError(helper())` does not delegate to helper().
+    parsed5, ctx5 = _parse_project(
+        tmp_path / "raise_val",
+        {
+            "r.py": (
+                "def helper():\n"
+                "    return 'err'\n"
+                'if __name__ == "__main__":\n'
+                "    raise ValueError(helper())\n"
+            )
+        },
+    )
+    node5 = ScriptAdapter().extract(parsed5[0], ctx5)[0].nodes[0]
+    assert node5.target_symbol_id is None
+
+
+def test_script_guard_suppresses_main_condition_and_keeps_inner(tmp_path: Path) -> None:
+    parsed, ctx = _parse_project(
+        tmp_path,
+        {
+            "root_guard.py": (
+                "import os\n"
+                "flag = True\n"
+                'if __name__ == "__main__":\n'
+                "    os.getenv('X')\n"
+                "    if flag:\n"
+                "        print('yes')\n"
+                "    else:\n"
+                "        print('no')\n"
+                "else:\n"
+                "    print('imported')\n"
+            ),
+            "delegated_cond.py": (
+                "debug = True\n"
+                "def enable_debug():\n"
+                "    return 1\n"
+                "def main():\n"
+                "    return 0\n"
+                'if __name__ == "__main__":\n'
+                "    if debug:\n"
+                "        enable_debug()\n"
+                "    main()\n"
+            ),
+        },
+    )
+    rg = next(pf for pf in parsed if pf.path == "root_guard.py")
+    rg_node = ScriptAdapter().extract(rg, ctx)[0].nodes[0]
+    assert [s.callee for s in rg_node.steps] == ["os.getenv", "print", "print"]
+    assert rg_node.steps[0].condition == ""
+    assert rg_node.steps[1].condition == "flag"
+    assert rg_node.steps[2].condition == "not flag"
+    assert all("__main__" not in s.condition for s in rg_node.steps)
+    # module_calls on the parsed file must not be mutated in place.
+    assert any("__main__" in c.condition for c in rg.module_calls)
+
+    dc = next(pf for pf in parsed if pf.path == "delegated_cond.py")
+    dc_node = ScriptAdapter().extract(dc, ctx)[0].nodes[0]
+    assert [s.callee for s in dc_node.bootstrap_steps] == ["enable_debug"]
+    assert dc_node.bootstrap_steps[0].condition == "debug"
+    assert dc_node.condition == ""
+
+
+def test_render_markdown_transitive_flow_reachability(tmp_path: Path) -> None:
+    proj = tmp_path / "reach"
+    for rel, content in {
+        "src/core.py": "def shared():\n    return 1\n",
+        "src/mid.py": (
+            "from src.core import shared\n"
+            "def transform():\n"
+            "    return shared()\n"
+            "def cyc_a():\n"
+            "    return cyc_b()\n"
+            "def cyc_b():\n"
+            "    shared()\n"
+            "    return cyc_a()\n"
+        ),
+        "src/extract.py": (
+            "from src.mid import transform\n"
+            "def main():\n"
+            "    return transform()\n"
+            'if __name__ == "__main__":\n'
+            "    main()\n"
+        ),
+        "src/api.py": (
+            "from fastapi import FastAPI\n"
+            "from src.core import shared\n"
+            "app = FastAPI()\n"
+            "def _api_helper():\n"
+            "    return shared()\n"
+            '@app.get("/health")\n'
+            "def health():\n"
+            "    return {'ok': True}\n"
+            '@app.post("/score")\n'
+            "def score():\n"
+            "    return _api_helper()\n"
+        ),
+        "dags/pipe.py": (
+            "from airflow import DAG\n"
+            "from airflow.operators.bash import BashOperator\n"
+            'with DAG(dag_id="pipe"):\n'
+            '    extract = BashOperator(task_id="extract", bash_command="python src/extract.py")\n'
+        ),
+    }.items():
+        fp = proj / rel
+        fp.parent.mkdir(parents=True, exist_ok=True)
+        fp.write_text(content, encoding="utf-8")
+
+    out_dir = tmp_path / "out"
+    args = build_parser().parse_args(
+        ["--root", str(proj), "--out-dir", str(out_dir), "--name", "reach"]
+    )
+    run_pipeline(args, cwd=proj)
+    md = (out_dir / "reach.md").read_text(encoding="utf-8")
+    assert "## Shared symbols (blast radius)" in md
+    shared_row = next(line for line in md.splitlines() if "`src.core.shared`" in line)
+    assert "`pipe`" in shared_row
+    assert "`src/extract.py — main`" in shared_row
+    assert "`src.api.score`" in shared_row
+    assert "`src.api.health`" not in shared_row
+    _assert_gfm_tables_valid(md)
+
+
+def test_airflow_task_details_capture_and_xss_escape(tmp_path: Path) -> None:
+    from render import render_html
+
+    long_cmd = "echo " + "x" * 500
+    proj = tmp_path / "ops"
+    files = {
+        "src/train.py": "def train_model(lr=0.1):\n    return lr\n",
+        "dags/ops_dag.py": (
+            "from functools import partial\n"
+            "from airflow import DAG\n"
+            "from airflow.operators.bash import BashOperator\n"
+            "from airflow.operators.empty import EmptyOperator\n"
+            "from airflow.operators.python import PythonOperator\n"
+            "from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator\n"
+            "from src.train import train_model\n"
+            "\n"
+            "extra_cfg = {'retries': 2}\n"
+            'with DAG(dag_id="ops_dag") as d:\n'
+            "    bash = BashOperator(\n"
+            '        task_id="bash",\n'
+            '        bash_command="""\n'
+            "            python src/train.py\n"
+            "            echo '</script><img src=x onerror=alert(1)>'\n"
+            '        """,\n'
+            "        dag=d,\n"
+            "    )\n"
+            "    pos = BashOperator('pos_task', bash_command='echo hi')\n"
+            f'    long_t = BashOperator(task_id="long_t", bash_command="{long_cmd}")\n'
+            "    k8s = KubernetesPodOperator(\n"
+            '        task_id="k8s",\n'
+            '        image="ml/train:1.0",\n'
+            '        cmds=["python", "-m"],\n'
+            '        arguments=["src.train", "--epochs", "5"],\n'
+            "    )\n"
+            "    py_plain = PythonOperator(\n"
+            '        task_id="py_plain",\n'
+            "        python_callable=train_model,\n"
+            "        op_args=[1],\n"
+            "        op_kwargs={'lr': 0.05},\n"
+            "        **extra_cfg,\n"
+            "    )\n"
+            "    py_partial = PythonOperator(\n"
+            '        task_id="py_partial",\n'
+            "        python_callable=partial(train_model, lr=0.01),\n"
+            "    )\n"
+            "    py_ext = PythonOperator(\n"
+            '        task_id="py_ext",\n'
+            "        python_callable=external_fn,\n"
+            "    )\n"
+            '    empty = EmptyOperator(task_id="empty")\n'
+            "    bash >> pos >> long_t >> k8s >> py_plain >> py_partial >> py_ext >> empty\n"
+        ),
+    }
+    for rel, content in files.items():
+        fp = proj / rel
+        fp.parent.mkdir(parents=True, exist_ok=True)
+        fp.write_text(content, encoding="utf-8")
+
+    out_dir = tmp_path / "out"
+    args = build_parser().parse_args(
+        ["--root", str(proj), "--out-dir", str(out_dir), "--name", "ops"]
+    )
+    graph = run_pipeline(args, cwd=proj)
+    nodes = {n.label: n for n in graph.flows[0].nodes}
+
+    assert "task_id" not in nodes["bash"].details
+    assert "dag" not in nodes["bash"].details
+    assert nodes["bash"].details["bash_command"].startswith("python src/train.py\n")
+
+    assert "args" not in nodes["pos_task"].details
+    assert nodes["pos_task"].details["bash_command"] == "'echo hi'" or (
+        nodes["pos_task"].details["bash_command"] == "echo hi"
+    )
+
+    assert len(nodes["long_t"].details["bash_command"]) == 400
+    assert nodes["long_t"].details["bash_command"].endswith("…")
+
+    assert nodes["k8s"].details["image"] == "ml/train:1.0"
+    assert nodes["k8s"].details["cmds"] == "['python', '-m']"
+    assert nodes["k8s"].details["arguments"] == "['src.train', '--epochs', '5']"
+
+    assert "python_callable" not in nodes["py_plain"].details
+    assert nodes["py_plain"].details["op_args"] == "[1]"
+    assert nodes["py_plain"].details["op_kwargs"] == "{'lr': 0.05}"
+    assert nodes["py_plain"].details["**kwargs"] == "extra_cfg"
+
+    assert nodes["py_partial"].details["python_callable"] == "partial(train_model, lr=0.01)"
+    assert nodes["py_ext"].details["python_callable"] == "external_fn"
+    assert nodes["empty"].details == {}
+
+    html = render_html(graph)
+    payload_chunk = html.split('<script id="code-graph-data" type="application/json">', 1)[1].split(
+        "</script>", 1
+    )[0]
+    assert "</script>" not in payload_chunk
+    assert "<\\/script>" in payload_chunk
+    assert "<img src=x onerror=alert(1)>" in payload_chunk  # inside JSON string, not raw HTML
+
+
+def test_viewer_html_legend_assign_via_details_and_security() -> None:
+    viewer = (ASSETS_DIR / "skills" / "code-graph" / "assets" / "viewer.html").read_text(
+        encoding="utf-8"
+    )
+    # Legend/help modal and triggers.
+    for token in (
+        'id="help-backdrop"',
+        'id="help-panel"',
+        'id="btn-help"',
+        'id="btn-help-mob"',
+        'id="btn-help-close"',
+        "Legend &amp; Help",
+        "Kind colors",
+        "Map tiers &amp; edges",
+        "Call &amp; node badges",
+        "setHelp",
+        'e.key === "?"',
+    ):
+        assert token in viewer
+
+    # Assignments demoted to neutral/detail styling.
+    assign_rule = next(ln for ln in viewer.splitlines() if ln.startswith(".badge.assign{"))
+    assert "--ok" not in assign_rule
+    assert "--surface-subtle" in assign_rule
+    assert "--text-muted" in assign_rule
+
+    # Truncated via badge with full hover tooltip, task details, and bootstrap rendering.
+    for token in (
+        "function viaBadge(via)",
+        'b.title = "callback · " + via;',
+        "function assignBadge(val)",
+        "const DETAIL_PRIO =",
+        "function detailsTable(detObj)",
+        "function bootOf(n)",
+        "Pre-main bootstrap (",
+    ):
+        assert token in viewer
+
+    # Security: strict offline CSP and no unsafe DOM sinks or web storage.
+    assert "default-src 'none'" in viewer
+    for forbidden in (
+        "innerHTML",
+        "outerHTML",
+        "document.write",
+        "insertAdjacentHTML",
+        "localStorage",
+        "sessionStorage",
+    ):
+        assert forbidden not in viewer

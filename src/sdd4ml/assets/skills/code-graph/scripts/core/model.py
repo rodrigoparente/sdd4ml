@@ -176,6 +176,8 @@ class FlowNode:
     docstring: str = ""
     group: str = ""  # Airflow TaskGroup path (the task's stage), if any
     steps: list[StepItem] = field(default_factory=list)
+    bootstrap_steps: list[StepItem] = field(default_factory=list)
+    details: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
