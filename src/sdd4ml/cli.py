@@ -151,7 +151,7 @@ def _print_audit_result(summary: AuditSummary, out_path: Path) -> None:
             f"({summary.git_bypass_commits} code-without-spec)"
         )
     print(f"  Wrote:       {out_path}")
-    print(f'Next step: open Claude Code or Antigravity and ask: "Analyze {out_path}"')
+    print('Next step: open Claude Code or Antigravity and ask: "Analyze .sdd4ml-audit.md"')
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -177,21 +177,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Refresh managed harness files and instructions (CLAUDE.md / AGENTS.md).",
     )
 
-    p_audit = sub.add_parser(
+    sub.add_parser(
         "audit",
-        help="Generate a self-contained Markdown audit dossier for a DS project.",
-    )
-    p_audit.add_argument(
-        "path",
-        nargs="?",
-        default=None,
-        help="Project directory to audit (defaults to current directory).",
-    )
-    p_audit.add_argument(
-        "-o",
-        "--out",
-        default=None,
-        help="Output Markdown path (defaults to <path>/.sdd4ml-audit.md).",
+        help="Generate a self-contained Markdown audit dossier (.sdd4ml-audit.md).",
     )
 
     return parser
@@ -229,10 +217,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "audit":
-        audit_target = Path(args.path) if args.path else target
-        out_path = Path(args.out) if args.out else None
         try:
-            report, dest = write_audit(audit_target, out_path)
+            report, dest = write_audit(target)
         except (FileNotFoundError, OSError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1

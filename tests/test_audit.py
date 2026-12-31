@@ -246,30 +246,25 @@ def test_audit_truncates_oversized_artifacts(tmp_path: Path) -> None:
     assert report.markdown.count("... [truncated,") >= 2
 
 
-def test_cli_audit_default_custom_and_missing_path(
+def test_cli_audit_default_and_rejects_extra_args(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     proj = tmp_path / "demo"
     _write_text(proj / "specs" / "01-x.md", "# 01-x\n\n- Status: draft\n")
 
-    # Default output path inside target directory.
-    assert cli.main(["audit", str(proj)]) == 0
+    monkeypatch.chdir(proj)
+    assert cli.main(["audit"]) == 0
     out_text = capsys.readouterr().out
     default_file = proj / audit.DEFAULT_AUDIT_NAME
     assert default_file.is_file()
     assert str(default_file) in out_text
+    assert "SDD4ML Project Audit Rubric" in default_file.read_text(encoding="utf-8")
 
-    # Custom output path.
-    custom_out = tmp_path / "audits" / "custom.md"
-    monkeypatch.chdir(tmp_path)
-    assert cli.main(["audit", str(proj), "-o", str(custom_out)]) == 0
-    assert custom_out.is_file()
-    assert "SDD4ML Project Audit Rubric" in custom_out.read_text(encoding="utf-8")
-    capsys.readouterr()
-
-    # Nonexistent target returns exit code 1.
-    assert cli.main(["audit", str(tmp_path / "nope")]) == 1
-    assert "Error:" in capsys.readouterr().err
+    for bad_argv in (["audit", str(proj)], ["audit", "-o", "out.md"]):
+        with pytest.raises(SystemExit) as exc:
+            cli.main(bad_argv)
+        assert exc.value.code == 2
+        capsys.readouterr()
 
 
 def test_audit_rubric_not_scaffolded_into_target_repo(tmp_path: Path) -> None:

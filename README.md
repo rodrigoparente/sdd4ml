@@ -58,9 +58,9 @@ Initializes the current directory for **one** harness (`CLAUDE.md` + `.claude/` 
 
 Refreshes the current repository's managed framework files (skills, playbook, hooks, tools, and `CLAUDE.md` / `AGENTS.md`) from your **currently installed** `sdd4ml` version and removes obsolete files from older versions. Does **not** upgrade the `sdd4ml` package itself and never touches `pyproject.toml`, `.gitignore`, `specs/`, `src/`, or `notebooks/`.
 
-### `sdd4ml audit [path] [-o FILE]`
+### `sdd4ml audit`
 
-Generates a self-contained Markdown audit dossier (`<path>/.sdd4ml-audit.md` by default) containing a 4-axis rubric, deterministic checks (`ast_checks.py`, `check_notebook.py`, deck validation, `git log` workflow signals), and size-capped artifact snapshots. Read-only and pure stdlib — never reads `.env*`, `data/`, or `models/`. Open Claude Code or Antigravity (inside the DS repo or inside `sdd4ml`) and ask it to analyze the generated `.md` file.
+Audits the current directory and writes a self-contained Markdown dossier (`.sdd4ml-audit.md`) containing a 4-axis rubric, deterministic checks (`ast_checks.py`, `check_notebook.py`, deck validation, `git log` workflow signals), and size-capped artifact snapshots. Read-only and pure stdlib — never reads `.env*`, `data/`, or `models/`. Open Claude Code or Antigravity (inside the DS repo, or copy the file into `sdd4ml`) and ask it to analyze `.sdd4ml-audit.md`.
 
 ### Upgrading `sdd4ml` itself
 

@@ -1001,10 +1001,10 @@ def audit_project(target: Path) -> AuditReport:
     return AuditReport(summary=summary, markdown="\n".join(parts))
 
 
-def write_audit(target: Path, out_path: Path | None = None) -> tuple[AuditReport, Path]:
-    """Generate an audit dossier for `target` and write it to `out_path` (or default filename)."""
+def write_audit(target: Path) -> tuple[AuditReport, Path]:
+    """Generate an audit dossier for `target` and write it to `DEFAULT_AUDIT_NAME`."""
     report = audit_project(target)
-    dest = out_path.resolve() if out_path is not None else target.resolve() / DEFAULT_AUDIT_NAME
+    dest = target.resolve() / DEFAULT_AUDIT_NAME
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(report.markdown, encoding="utf-8")
     return report, dest
