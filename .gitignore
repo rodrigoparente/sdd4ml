@@ -16,3 +16,7 @@ build/
 .env*
 !.env.example
 !.env.template
+
+# Local project audits
+audits/
+.sdd4ml-audit.md

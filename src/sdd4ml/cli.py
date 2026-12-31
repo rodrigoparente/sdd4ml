@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sdd4ml import __version__
 from sdd4ml.adapters import ADAPTERS, HarnessAdapter
+from sdd4ml.audit import AuditSummary, write_audit
 from sdd4ml.scaffold import (
     ActionResult,
     ScaffoldError,
@@ -129,6 +130,30 @@ def _print_update_result(result: ActionResult) -> None:
     _print_warnings(result)
 
 
+def _print_audit_result(summary: AuditSummary, out_path: Path) -> None:
+    specs_total = sum(summary.spec_counts.values())
+    spec_parts = ", ".join(f"{k}={v}" for k, v in sorted(summary.spec_counts.items())) or "none"
+    print(f"Audited {summary.project_name} ({summary.target_path})")
+    print(f"  Harness:     {summary.harness} ({summary.sdd4ml_version})")
+    print(f"  Specs:       {specs_total} ({spec_parts}; stale drafts={summary.stale_drafts})")
+    print(
+        f"  Notebooks:   {summary.notebook_count} "
+        f"(orphans={summary.orphan_notebooks}, errors={summary.notebook_errors}, "
+        f"warnings={summary.notebook_warnings})"
+    )
+    print(
+        f"  Docs/Code:   {summary.src_file_count} src files ({summary.src_warnings} AST warnings), "
+        f"{summary.report_count} reports, {summary.deck_count} decks ({summary.deck_warnings} warnings)"
+    )
+    if summary.git_commits:
+        print(
+            f"  Git:         {summary.git_commits} commits scanned "
+            f"({summary.git_bypass_commits} code-without-spec)"
+        )
+    print(f"  Wrote:       {out_path}")
+    print(f'Next step: open Claude Code or Antigravity and ask: "Analyze {out_path}"')
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sdd4ml",
@@ -150,6 +175,23 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "update",
         help="Refresh managed harness files and instructions (CLAUDE.md / AGENTS.md).",
+    )
+
+    p_audit = sub.add_parser(
+        "audit",
+        help="Generate a self-contained Markdown audit dossier for a DS project.",
+    )
+    p_audit.add_argument(
+        "path",
+        nargs="?",
+        default=None,
+        help="Project directory to audit (defaults to current directory).",
+    )
+    p_audit.add_argument(
+        "-o",
+        "--out",
+        default=None,
+        help="Output Markdown path (defaults to <path>/.sdd4ml-audit.md).",
     )
 
     return parser
@@ -184,6 +226,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
         _print_update_result(res)
+        return 0
+
+    if args.command == "audit":
+        audit_target = Path(args.path) if args.path else target
+        out_path = Path(args.out) if args.out else None
+        try:
+            report, dest = write_audit(audit_target, out_path)
+        except (FileNotFoundError, OSError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+        _print_audit_result(report.summary, dest)
         return 0
 
     parser.error(f"Unknown command: {args.command}")

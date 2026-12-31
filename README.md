@@ -58,6 +58,10 @@ Initializes the current directory for **one** harness (`CLAUDE.md` + `.claude/` 
 
 Refreshes the current repository's managed framework files (skills, playbook, hooks, tools, and `CLAUDE.md` / `AGENTS.md`) from your **currently installed** `sdd4ml` version and removes obsolete files from older versions. Does **not** upgrade the `sdd4ml` package itself and never touches `pyproject.toml`, `.gitignore`, `specs/`, `src/`, or `notebooks/`.
 
+### `sdd4ml audit [path] [-o FILE]`
+
+Generates a self-contained Markdown audit dossier (`<path>/.sdd4ml-audit.md` by default) containing a 4-axis rubric, deterministic checks (`ast_checks.py`, `check_notebook.py`, deck validation, `git log` workflow signals), and size-capped artifact snapshots. Read-only and pure stdlib — never reads `.env*`, `data/`, or `models/`. Open Claude Code or Antigravity (inside the DS repo or inside `sdd4ml`) and ask it to analyze the generated `.md` file.
+
 ### Upgrading `sdd4ml` itself
 
 Updating the CLI package and updating an existing project are two separate steps:
@@ -92,7 +96,7 @@ uv tool install --editable /path/to/sdd4ml
 | `brainstorm` | Thinking partner: challenges premises, compares paths with recommendations | Chat summary or Design brief (→ `spec`) |
 | `spec` | Drafts a verifiable agreement using DS or engineering templates | `specs/<NN-name>.md` |
 | `code` | Implements an approved spec + verifies with Ruff, Pytest & AST checks | `notebooks/`, `src/`, `tests/` |
-| `review` | Isolated read-only audit of specs, diffs, notebooks, or reports | Ranked findings in chat |
+| `review` | Isolated read-only audit of specs, diffs, notebooks, reports, or presentations | Ranked findings in chat |
 | `report` | Decision-first memo from verified runs (optional `.docx` export) | `docs/reports/<NN-name>.md` |
 | `research` | Technical brief from web, arXiv & Semantic Scholar (`quick` or `deep`) | `docs/research/<NN-name>.md` |
 | `presentation` | Editable `.pptx` slide deck (`auto` or `guided`) | `docs/presentations/<name>.pptx` |

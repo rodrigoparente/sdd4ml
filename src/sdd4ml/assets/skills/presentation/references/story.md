@@ -24,6 +24,7 @@ Give each `section` divider a one-line `subtitle` (the question that section ans
   - **Topic / question labels** (2–6 words): use for `study / teaching`, `section` dividers, or pure mechanism/architecture walkthroughs.
     - Good: *"How Scaled Dot-Product Attention Works"*, *"Multimodal Embedding Pipeline"*
   - Avoid vague single words (*"Results"*) or filler commentary (*"Each step transforms the vector slightly"*).
+- **Horizontal Title Test:** For assertion-title decks (`executive decision`, `project update`), read *only* the slide titles in order before building — they should form a complete SCQA storyline on their own without missing steps.
 - **One focal layout per slide:** Pick the single component that conveys the idea best, or pair concise `bullets` or a 1–2 line `text` takeaway with `image`, `code`, `stats`, `table`, or `bars`.
 - **Two ideas means two slides:** Build complex concepts or algorithms across consecutive slides, one step at a time.
 - **Scannable slides; fluid prose in notes:** Slides carry visuals, structured comparisons, crisp bullets, or a single 1–2 line takeaway—never multi-paragraph prose walls. Vary layouts across slides (mix visuals, `flow`, `grid`, `compare`, `stats`, `statement`, `bullets`, `numbered`, and short `text`) so no deck turns into a monotonous bullet stack. Put the connected *how*, intuition, examples, and transitions into `notes`.
@@ -36,6 +37,7 @@ For field syntax, limits, and counts for each layout (`bullets`, `numbered`, `te
 - **Keep sibling items uniform:** Columns in `compare`, cards in `grid`, steps in `flow`, and KPIs in `stats` share one clean palette—signal status with headings, `subtitle`, `phase`, or `tag` labels rather than extra colors (`bars` keeps optional `"highlight": true`; `code` keeps `"tone"`).
 - **Anchor visuals concisely:** Pair charts, tables, KPI strips, or code blocks with 2–3 crisp bullets or a single 1–2 line takeaway stating what to notice and why it matters. Keep bullets, cards, and companion text to 1–2 lines each and keep code lines concise so they don't wrap.
 - **Reuse repo figures & keep charts legible:** Prefer saved figures (e.g., `docs/figures/`) whenever they carry the idea better than text or tables. Ensure source axis/tick fonts are ≥11pt so labels remain crisp at slide scale; mute non-focus series in neutral gray and highlight the focal series with the deck accent.
+- **Concrete operational counts:** When dollar or business costs are unavailable, pair raw ML metrics with concrete counts per 100 or 1,000 units (e.g., true hits vs. false alarms) so stakeholders can weigh trade-offs immediately.
 
 ## Notes (presenter or study)
 

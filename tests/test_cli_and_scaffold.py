@@ -45,6 +45,7 @@ def test_init_claude_single_harness_layout(tmp_path: Path) -> None:
     }
     for entry in (
         ".sdd4ml.json",
+        ".sdd4ml-audit.md",
         ".claude/",
         "CLAUDE.md",
         "CLAUDE.local.md",
@@ -115,7 +116,7 @@ def test_init_agy_single_harness_layout(tmp_path: Path) -> None:
     gi_lines = {
         line.strip() for line in (proj / ".gitignore").read_text(encoding="utf-8").splitlines()
     }
-    for entry in (".sdd4ml.json", ".agents/", "AGENTS.md"):
+    for entry in (".sdd4ml.json", ".sdd4ml-audit.md", ".agents/", "AGENTS.md"):
         assert entry in gi_lines
     assert ".claude/" not in gi_lines
     assert "CLAUDE.md" not in gi_lines
@@ -196,6 +197,7 @@ def test_brownfield_preserves_existing_files(tmp_path: Path) -> None:
         ".pytest_cache/",
         ".ipynb_checkpoints/",
         ".sdd4ml.json",
+        ".sdd4ml-audit.md",
         ".agents/",
         "AGENTS.md",
         "data/",
@@ -382,13 +384,14 @@ def test_cli_init_update_and_validation(
 
 def test_git_status_ignores_local_agent_files(tmp_path: Path) -> None:
     for tool, ignored in (
-        ("claude", (".claude", "CLAUDE.md", ".sdd4ml.json")),
-        ("agy", (".agents", "AGENTS.md", ".sdd4ml.json")),
+        ("claude", (".claude", "CLAUDE.md", ".sdd4ml.json", ".sdd4ml-audit.md")),
+        ("agy", (".agents", "AGENTS.md", ".sdd4ml.json", ".sdd4ml-audit.md")),
     ):
         proj = tmp_path / f"git-{tool}"
         proj.mkdir()
         subprocess.run(["git", "init"], cwd=proj, check=True, capture_output=True)
         scaffold.init_project(proj, tool, sync=False)
+        (proj / ".sdd4ml-audit.md").write_text("# audit\n", encoding="utf-8")
         status = subprocess.run(
             ["git", "status", "--porcelain"],
             cwd=proj,

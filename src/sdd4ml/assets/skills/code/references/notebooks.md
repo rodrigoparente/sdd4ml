@@ -11,7 +11,8 @@ Load this reference whenever a spec touches `notebooks/py/<NN-name>.py`.
 - **Forward-looking, question-driven markdown:**
   - Heading format: `## N. <Question from spec>`.
   - Open each section with the question, a 1-line intuition or mini-case when introducing a formula, the exact denominator and split scope, and what signal or failure mode to inspect.
-  - Keep **strictly zero pre-baked findings** before execution. If asked to annotate an executed notebook post-run, edit markdown cells only so Jupytext preserves outputs.
+  - Keep **strictly zero pre-baked findings** before execution. At closeout (after a verified run), run a quick **markdown-only annotation pass** to fill a top TL;DR and 1–2 sentence verified findings with raw counts/denominators under each section so Jupytext preserves outputs and conclusions survive `nbstripout` in Git.
+  - Add short markdown transitions between long stretches of code so the notebook scans cleanly top to bottom.
 - **Clean outputs & legible, reusable figures:**
   - Prefer `display(df.round(...))` and plots over cramped `print(...)` dumps; skip noisy `print("=" * 60)` or `"✓ Check passed"` banners.
   - Save every figure to `FIGURES / f"{NAME}_<what>.png"` **before** `plt.show()` (`dpi=150, bbox_inches="tight"`).

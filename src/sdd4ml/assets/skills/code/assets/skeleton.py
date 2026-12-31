@@ -2,6 +2,7 @@
 # # <NN-name>
 # **Overview:** one sentence describing the decision/question investigated or built (from spec).
 # **Spec:** specs/<NN-name>.md · **Split & quarantine:** discovery vs. validation/holdout scope
+# **Outcome:** *(filled post-run at closeout — zero pre-baked findings)*
 
 # %%
 import sys

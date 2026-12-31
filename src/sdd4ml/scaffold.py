@@ -51,6 +51,7 @@ BASE_GITIGNORE_LINES = (
     "!.env.example",
     "!.env.template",
     ".sdd4ml.json",
+    ".sdd4ml-audit.md",
     "data/",
     "models/",
 )
