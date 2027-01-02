@@ -9,7 +9,7 @@ Consult whichever cards apply to the live task (typically 1–3; skip cards that
 | **Analytical / DS Track** | |
 | `references/01-problem-framing.md` | Decision served, ML vs. non-ML gate, unit/scope, proxy/exposure bias, error costs, ownership |
 | `references/02-data-audit.md` | Discovery quarantine, grain/joins, point-in-time provenance, Simpson's paradox, nulls, tails |
-| `references/03-data-preparation.md` | Structure splits, future-target perturbation, scope-before-transform, cold-start priors, scaling |
+| `references/03-data-preparation.md` | Structure splits, future-data perturbation, scope-before-transform, cold-start priors, scaling |
 | `references/04-modeling.md` | Baseline ladder, info vs. complexity isolation, tuning skepticism, ablations, policy guardrails |
 | `references/05-evaluation-triage.md` | Paired block CIs, slice/error decomposition, behavioral QA, calibration, backward triage |
 | `references/06-experimentation.md` | Online A/B, randomization/interference, ITT denominators, power/MDE, SRM, rollout bar |

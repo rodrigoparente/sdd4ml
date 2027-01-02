@@ -57,6 +57,7 @@ _DANGEROUS_RM_TARGETS = frozenset(
         "specs",
         "src",
         "data",
+        "models",
         "notebooks",
     }
 )

@@ -68,8 +68,6 @@ def _check_spec(rel: str, target: Path) -> tuple[str, str]:
     except (OSError, UnicodeDecodeError):
         return ("", "")
     status = parse_spec_status(text)
-    if status == "done":
-        return ("", "")
     if status is None:
         return (
             "",
@@ -79,11 +77,11 @@ def _check_spec(rel: str, target: Path) -> tuple[str, str]:
 
     stripped = _COMMENT_RE.sub("", text)
     warnings: list[str] = []
-    if status == "approved":
+    if status in ("approved", "done"):
         if _OPEN_RE.search(stripped):
-            warnings.append(f"{rel} is Status: approved but still contains `[OPEN]` items.")
+            warnings.append(f"{rel} is Status: {status} but still contains `[OPEN]` items.")
         if "*(proposed)*" in stripped:
-            warnings.append(f"{rel} is Status: approved but still contains `*(proposed)*` tags.")
+            warnings.append(f"{rel} is Status: {status} but still contains `*(proposed)*` tags.")
     if not _has_nonempty_checks_section(stripped):
         warnings.append(f"{rel} is missing concrete verification items under `## Checks`.")
     if _TBD_RE.search(stripped):

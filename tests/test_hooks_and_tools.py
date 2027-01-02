@@ -469,12 +469,31 @@ def test_post_edit_spec_lint(tmp_path: Path) -> None:
     assert warn2 == ""
 
     done_spec = specs_dir / "04-done.md"
-    done_spec.write_text("# 04-done\n\n- Status: done\n\n## Goal\nDone.\n", encoding="utf-8")
+    done_spec.write_text(
+        "# 04-done\n\n- Status: done\n\n## Goal\nDone.\n\n## Checks\n- Key unique · nb · assert\n",
+        encoding="utf-8",
+    )
     err_done, warn_done = post_edit.check_edited_file(
         common.HookContext(root=tmp_path, file_path="specs/04-done.md")
     )
     assert err_done == ""
     assert warn_done == ""
+
+    bad_done_spec = specs_dir / "06-bad-done.md"
+    bad_done_spec.write_text(
+        "# 06-bad-done\n\n- Status: done\n\n"
+        "## Goal\n- [OPEN: target] *(proposed)* TBD\n\n## Checks\n\n",
+        encoding="utf-8",
+    )
+    err_bd, warn_bd = post_edit.check_edited_file(
+        common.HookContext(root=tmp_path, file_path="specs/06-bad-done.md")
+    )
+    assert err_bd == ""
+    assert "Status: done" in warn_bd
+    assert "[OPEN]" in warn_bd
+    assert "*(proposed)*" in warn_bd
+    assert "## Checks" in warn_bd
+    assert "TBD" in warn_bd
 
     missing_status_spec = specs_dir / "05-missing-status.md"
     missing_status_spec.write_text("# 05-missing\n\n## Goal\nOops.\n", encoding="utf-8")
@@ -910,6 +929,7 @@ def test_session_start_nbstripout_warning_uses_no_sync(
         "rm -rf /",
         "rm -rf .",
         "rm -r -f src/",
+        "rm -rf models",
         "cat .env",
         "head .env.local",
         "cat ~/.ssh/id_rsa",
