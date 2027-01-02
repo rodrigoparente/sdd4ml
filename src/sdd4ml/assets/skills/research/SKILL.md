@@ -1,6 +1,6 @@
 ---
 name: research
-description: "Researches an external concept, method, paper, or tool into docs/research/<NN-name>.md in quick (web) or deep (web + papers) mode. Use when investigating outside the repo. Not for exploring repo code."
+description: "Researches an external concept, method, paper, or tool into docs/research/<NN-name>.md (quick web or deep + papers). Use when asked to research outside the repo. Not for repo code or interactive learning (use teach)."
 user-invocable: true
 argument-hint: "[topic or question]"
 ---
@@ -12,7 +12,7 @@ Write a cited, explanatory document in `docs/research/<NN-name>.md` (in the user
 ## Process
 
 1. **Scope first (before any search or file creation).** Ask one short round only for what isn't already stated (use your interactive multiple-choice prompt tool if available, or ask concisely in plain text, for concrete choices like `Mode` and `Goal`, putting a recommended option first only when a clear default exists):
-   - **Goal:** `learn`, `decide`, `build`, `write`, or `teach`.
+   - **Goal:** `reference`, `decide`, `build`, or `write`.
    - **Focus & level:** specific angles, constraints, or background (one brief open prompt if unclear).
    - **Mode:** `quick` or `deep` (never default silently).
 

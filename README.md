@@ -72,6 +72,7 @@ The agent finishes one stage and stops, so nothing runs ahead of your approval. 
 | `research` | Cited technical brief from the web, arXiv, and Semantic Scholar | `docs/research/<NN-name>.md` |
 | `presentation` | Editable slide deck with presenter or study notes | `docs/presentations/<name>.pptx` |
 | `code-graph` | Static map of execution flows across DAGs, notebooks, CLIs/APIs, and scripts | `docs/code-graph/<name>.html` + `.md` |
+| `teach` | Interactive Socratic tutor to learn or drill a topic or repo artifact | Skill map & mastery check in chat |
 
 Every stage draws on the **ML playbook**: nine standard cards the agent consults as a blind-spot checklist — `01`–`06` cover the DS lifecycle (framing, data audit, preparation, modeling, evaluation, experimentation) and `07`–`09` cover engineering (system design, reliability, observability).
 

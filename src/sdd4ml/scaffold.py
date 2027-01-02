@@ -26,6 +26,7 @@ CORE_SKILLS = (
     "research",
     "review",
     "spec",
+    "teach",
 )
 CORE_HOOKS = ("common.py", "pre_tool.py", "post_edit.py", "session_start.py")
 CORE_TOOLS = ("ast_checks.py", "check_notebook.py", "nb_summary.py")

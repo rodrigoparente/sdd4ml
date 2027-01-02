@@ -142,6 +142,30 @@ def test_brainstorm_code_and_spec_assets_exist() -> None:
     assert "## Roadmap" not in (spec_assets / "context-template.md").read_text(encoding="utf-8")
 
 
+def test_teach_skill_assets_and_research_boundary() -> None:
+    teach_dir = SKILLS_DIR / "teach"
+    assert (teach_dir / "references" / "pedagogy.md").is_file()
+    teach_txt = (teach_dir / "SKILL.md").read_text(encoding="utf-8")
+    assert "references/pedagogy.md" in teach_txt
+
+    teach_fm = _parse_frontmatter(teach_txt)
+    research_txt = (SKILLS_DIR / "research" / "SKILL.md").read_text(encoding="utf-8")
+    research_fm = _parse_frontmatter(research_txt)
+
+    teach_not_for = teach_fm["description"].split("Not for", 1)[1].lower()
+    research_not_for = research_fm["description"].split("Not for", 1)[1].lower()
+    assert "research" in teach_not_for
+    assert "teach" in research_not_for
+
+    assert "`learn`" not in research_txt
+    assert "`teach`" not in research_txt
+    storyline_txt = (SKILLS_DIR / "research" / "references" / "storyline.md").read_text(
+        encoding="utf-8"
+    )
+    assert "`learn`" not in storyline_txt
+    assert "`teach`" not in storyline_txt
+
+
 def _assert_hook_config(proj: Path, tool: str, agent_root: Path) -> None:
     if tool == "claude":
         settings = json.loads((proj / ".claude" / "settings.json").read_text(encoding="utf-8"))

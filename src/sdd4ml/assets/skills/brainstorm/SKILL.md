@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: "Open thinking partner for DS and MLE problems: grills decisions with recommendations, challenges premises, and compares paths. Use when what or how is open. Not for drafting a spec (use spec)."
+description: "Open thinking partner for DS and MLE problems: grills decisions with recommendations, challenges premises, and compares paths. Use when what or how is open. Not for specs (use spec) or learning a topic (use teach)."
 user-invocable: true
 argument-hint: "[problem, idea, or goal]"
 ---
