@@ -1,40 +1,43 @@
 ---
 name: review
-description: "Read-only adversarial audit of a spec, code diff, notebook, report, or presentation against spec fidelity, correctness, and quality. Use for independent review. Not for editing files or fixing code."
+description: "Inspects executed run outputs and figures against the spec, triages errors and slices, and annotates clean notebooks. Use after a user run. Not for fixing code (use code) or memos (use report)."
 user-invocable: true
-argument-hint: "[spec, file, report, deck, or diff]"
-context: fork
-allowed-tools: Read, Grep, Glob, Bash
+argument-hint: "[NN-name]"
 ---
 
 # Review
 
-Perform an independent, read-only senior DS and MLE audit of a draft spec, code diff, notebook, or report in an isolated context. Catch correctness, methodological, and engineering flaws without modifying any file.
+Inspect fresh outputs from a user-executed run against `specs/<NN-name>.md`, diagnose errors and slices before iterating, and annotate clean notebooks with verified findings so conclusions survive `nbstripout` in Git.
 
 ## Process
 
-1. **Scope target & gather fresh evidence (strictly read-only).**
-   - If running in an agent that does not auto-fork `context: fork`, delegate to a fresh read-only subagent if available; never create, edit, or delete files.
-   - Use shell commands only for read-only inspection (`git diff`, `ruff check`, `pytest`, `{{AGENT_DIR}}/tools/ast_checks.py`, `{{AGENT_DIR}}/tools/check_notebook.py --check`, `{{AGENT_DIR}}/tools/nb_summary.py`, `{{AGENT_DIR}}/skills/presentation/scripts/deck.py <spec.json> --check`); never modify files, install packages, or run project entrypoints end to end.
-   - Read `specs/context.md` (if present), active `specs/<NN-name>.md`, the target artifact, and applicable `ml-playbook` cards (`{{AGENT_DIR}}/playbook/README.md`).
+1. **Gather fresh execution evidence.**
+   - Read `specs/context.md` (if present) and active `specs/<NN-name>.md`.
+   - **Notebooks:** run `uv run --no-sync python {{AGENT_DIR}}/tools/nb_summary.py notebooks/<NN-name>.ipynb` and visually inspect every saved `docs/figures/<NN-name>_*.png`. If unrun or unsaved (`Ctrl+S`), stop and ask the user to run/save it first. Flag any out-of-order execution warnings.
+   - **`src/` modules, scripts, or apps:** run `uv run --no-sync pytest` (if `tests/` exists) and inspect user-shared outputs, `data/` logs, and `models/` artifacts.
+   - Consult `{{AGENT_DIR}}/playbook/references/05-evaluation-triage.md` plus any other applicable cards from `{{AGENT_DIR}}/playbook/README.md`. On errors or failed checks, also load `{{AGENT_DIR}}/skills/brainstorm/references/challenge.md` (*"When something is broken"*).
 
-2. **Audit across three universal axes.**
-   - **Contract & Spec Fidelity:** Missing `H#`/`AC#`, steps, or checks; silent scope creep; unapproved dependencies; contradictions with the spec or `specs/context.md`.
-   - **Correctness & Methodological Rigor:** Logic/math bugs, off-by-one/empty/null/type edge cases, broken callers or blast-radius regressions, data/join/split/leakage flaws, ruler or denominator errors, unrun pre-baked findings, unsupported or causal overclaims.
-   - **Engineering Quality & Operability:** Unnecessary complexity/over-engineering, failure/fallback or idempotency bugs, train/serve parity or wall-clock hazards, hardcoded paths/secrets/security risks, weak or tautological tests, maintainability hazards.
+2. **Evaluate against the spec & diagnose.**
+   - Score observed results against every `H#`/`AC#`, baseline/prior run, and `## Checks` item — referencing prior runs, experiment-tracking logs, or earlier spec results when available.
+   - Diagnose errors and slices before tuning: worst slices, paired win/loss/tie flips when comparing models/policies, and 5–10 reproducible concrete failure examples bucketed by root cause.
+   - Verify split/holdout quarantine (label any touched holdout as *retrospective*), raw counts + explicit denominators + cluster-aware CIs (noting when CIs cross zero), and behavioral sanity checks.
 
-3. **Run artifact-specific checks** (apply the section matching the target):
-   - **Draft spec:** Check that every `H#`/`AC#` is falsifiable/verifiable, denominators/splits/interfaces/failure behavior are concrete, hidden assumptions and unowned validations are surfaced, and applicable `ml-playbook` blind spots are covered.
-   - **Code diff / `src/` / `tests/`:** Run `git diff`, `uv run --no-sync ruff check`, `uv run --no-sync python {{AGENT_DIR}}/tools/ast_checks.py src` (if `src/` exists), and `uv run --no-sync pytest` (if `tests/` exists). Trace callers and blast radius (inspect existing `docs/code-graph/*.md` if present, or suggest running `/code-graph` separately if flow spans multiple modules). Probe boundary/empty/malformed inputs, state mutation, error swallowing, security/secret hygiene, and whether tests verify real behavior instead of mocking away logic.
-   - **Notebook (`notebooks/py/<NN-name>.py`):** Run `uv run --no-sync python {{AGENT_DIR}}/tools/check_notebook.py --check notebooks/py/<NN-name>.py` (read-only; never edit or open raw `.ipynb` directly). If executed, inspect `nb_summary.py` and visually inspect every `docs/figures/<NN-name>_*.png`. Check join cardinality, temporal/target leakage, scope-before-transform ordering, redundant/tautological asserts or unit-test harnesses stuffed into notebooks, pre-baked findings on unrun cells, and out-of-order execution.
-   - **Report (`docs/reports/<NN-name>.md`):** Cross-check every metric, count, denominator, CI, and figure claim against fresh `nb_summary.py`, `data/` logs, and visually inspected PNGs. Flag cherry-picking, missing caveats, retrospective holdouts framed as untouched, or causal overclaims.
-   - **Presentation (`docs/presentations/json/<name>.json` / `.pptx`):** Run `uv run --no-sync python {{AGENT_DIR}}/skills/presentation/scripts/deck.py docs/presentations/json/<name>.json --check`, cross-check numbers and caveats against source reports/`nb_summary.py`, run the **Horizontal Title Test** across slide titles in sequence, check operational-count framing (when dollar costs are absent) and chart legibility, and list unanswered skeptical stakeholder questions.
+3. **Annotate clean notebooks (markdown-only).**
+   - Run this step **only** when the spec has an executed notebook **and** the run is clean (no execution errors, no out-of-order execution issues, checks pass, and triage is not routing straight back to fix or iterate).
+   - Confirm first if the user may have edited `notebooks/<NN-name>.ipynb` live in JupyterLab (editing the `.py` file triggers `jupytext --sync` from `.py → .ipynb`, which would overwrite live code edits).
+   - Edit **markdown cells only** in `notebooks/py/<NN-name>.py` — never modify or reformat code cells, so Jupytext preserves `.ipynb` outputs — filling the top `**Outcome:**`/TL;DR and 1–2 sentence verified findings with raw counts and explicit denominators under each section so conclusions survive `nbstripout` in Git.
+   - Skip annotation when errors or failed checks require iterating in `code`, `spec`, or `brainstorm`.
+
+## Standards
+
+- **Fresh evidence & honest claims:** Cite only outputs, logs, and figures inspected this turn. Pair every rate or lift with raw counts and explicit denominators (e.g., `42/100 cases (42.0%)`), separate offline association from causal/online lift, note exploratory CIs crossing zero, and label revisited holdouts as *retrospective*.
+- **Stay in stage:** Never fix `src/`, `tests/`, or notebook code cells (route fixes to `code`). Never flip `Status: done` in `specs/<NN-name>.md` or edit `specs/context.md` — closeout waits for explicit user confirmation.
+- **No churn on broken runs:** Do not bake findings into notebook markdown when triage sends the work back to `code`, `spec`, or `brainstorm`.
 
 ## Handoff
 
-Return findings ranked by calibrated severity:
-- **`Blocker`:** wrong result, silent data corruption or leakage, broken contract/regression, security/secret flaw, or critical missing check.
-- **`Warning`:** fragile edge case, weak/missing test on a risky path, real maintainability/operational hazard, or material caveat omission.
-- **`Note`:** optional simplification or clarity improvement.
-
-Skip style nitpicks Ruff already enforces. Cite exact `file:line`, explain *why* it fails, and give the concrete fix — or state `No blocking issues found` cleanly. Stop without modifying any file.
+Reply with four parts, then stop:
+1. **Scorecard vs. baseline / spec:** headline metrics with raw counts, denominators, CIs, and status per `H#`/`AC#` and `## Checks` item.
+2. **Error & slice diagnosis:** worst slices, paired flips (if comparing models/policies), and 5–10 concrete failure examples bucketed by root cause (or explicit clean pass).
+3. **Notebook annotation status:** markdown cells updated (with path), skipped because errors/iteration remain, or not applicable (`src/`-only spec).
+4. **Recommended next move:** `code` fix/iterate, `spec` revision, `brainstorm` pivot, `report`, or confirm closeout per `{{INSTRUCTIONS_FILE}}`.

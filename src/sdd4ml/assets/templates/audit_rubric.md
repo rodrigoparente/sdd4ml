@@ -35,7 +35,7 @@ You are auditing a real Data Science / ML project using **only** the evidence in
 
 ### 4. Workflow Fit & Friction
 - **Right-sized specs:** Specs carry real decisions without bloated boilerplate or abandoned stale drafts.
-- **Smooth cadence:** Work flows cleanly through `spec → code → run → closeout` without chronic spec-bypass commits or excessive churn.
+- **Smooth cadence:** Work flows cleanly through `spec → code → run → review → closeout` without chronic spec-bypass commits or excessive churn.
 - **Rule compliance:** Applicable `ml-playbook` and skill rules actually show up in artifacts (flag rules that existed on paper yet were silently skipped).
 
 ---

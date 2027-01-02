@@ -114,7 +114,7 @@ def main(argv: list[str] | None = None) -> None:
         messages.append(f"Open specs: {', '.join(open_specs)}")
     if executed := _executed_open_specs(ctx.root, approved_stems):
         messages.append(
-            f"Approved specs with executed notebooks (run check or closeout pending): {', '.join(executed)}"
+            f"Approved specs with executed notebooks (review or closeout pending): {', '.join(executed)}"
         )
     emit_session_start("\n".join(messages), fmt=fmt)
 

@@ -7,8 +7,9 @@ AI coding agents are fast, but in data science fast often means quietly wrong: a
 ```mermaid
 flowchart LR
     B["Brainstorm<br/>(optional)"] --> S["Spec<br/>you approve"] --> C["Code"]
-    C <--> R["Run<br/>you execute"]
-    R --> D["Closeout"]
+    C --> R["Run<br/>you execute"] --> V["Review"]
+    V --> C
+    V --> D["Closeout"]
 ```
 
 ## Why use it
@@ -55,8 +56,9 @@ Then open the repo in your agent and talk in plain language (or call a skill dir
 | **Brainstorm** *(optional)* | "Let's brainstorm how to approach X" | Challenges the premise, asks one decision at a time, compares 2–3 paths (including *don't build*) with a recommendation | Decisions in chat, or a design brief for the spec |
 | **Spec** | "Write a spec for a churn baseline" | Drafts `specs/01-churn-baseline.md` as `Status: draft` with hypotheses, data contracts, approach, and checks | A spec to review; reply *"approved"* to lock it |
 | **Code** | "Implement it" | Works step by step in `notebooks/py/`, `src/`, and `tests/`, running Ruff, pytest, and AST checks as it goes | The changes, each check's status, and the exact command to run |
-| **Run** | *(you run the notebook or job)* | Reads the fresh outputs and figures and replies with a scorecard vs. baseline, error and slice diagnosis, and the recommended next move | An evidence-based verdict: iterate, revise the spec, report, or close out |
-| **Closeout** | "Close it out" | Confirms every check, writes verified findings into the notebook, marks the spec `done`, and refreshes `specs/context.md` | A finished, documented piece of work |
+| **Run** | *(you run the notebook or job)* | Waits for fresh outputs on disk | Executed notebook, logs, or saved artifacts |
+| **Review** | "I finished running it, let's review" | Inspects fresh outputs and figures, gives a scorecard vs. baseline plus error and slice diagnosis, annotates clean notebook markdown, and recommends the next move | An evidence-based verdict: iterate, revise the spec, report, or close out |
+| **Closeout** | "Close it out" | Confirms every check (and notebook annotations), reconciles minor drift, marks the spec `done`, and refreshes `specs/context.md` | A finished, documented piece of work |
 
 The agent finishes one stage and stops, so nothing runs ahead of your approval. To chain stages, say so explicitly (e.g., *"approved, implement it"*).
 
@@ -67,7 +69,7 @@ The agent finishes one stage and stops, so nothing runs ahead of your approval. 
 | `brainstorm` | Thinking partner: challenges premises and compares approaches | Chat summary or design brief |
 | `spec` | Drafts a verifiable agreement from DS or engineering templates | `specs/<NN-name>.md` |
 | `code` | Implements an approved spec or a bug fix, then verifies it | `notebooks/py/`, `src/`, `tests/` |
-| `review` | Independent, read-only audit of a spec, diff, notebook, report, or deck | Ranked findings in chat |
+| `review` | Post-execution inspection of outputs and figures, error/slice triage, and clean-notebook annotation | Scorecard, diagnosis, and annotated markdown |
 | `report` | Decision-first memo from verified results (optional `.docx` export) | `docs/reports/<NN-name>.md` |
 | `research` | Cited technical brief from the web, arXiv, and Semantic Scholar | `docs/research/<NN-name>.md` |
 | `presentation` | Editable slide deck with presenter or study notes | `docs/presentations/<name>.pptx` |
@@ -97,7 +99,7 @@ The agent never touches `.ipynb` files directly:
 1. It edits `notebooks/py/<NN-name>.py` (Jupytext percent format), which Jupytext pairs with `notebooks/<NN-name>.ipynb`.
 2. You run the `.ipynb` in JupyterLab.
 3. The agent reads the executed outputs through `nb_summary.py` and inspects the saved figures in `docs/figures/`.
-4. nbstripout strips outputs on commit, so at closeout the agent writes the verified findings into markdown cells, where they survive in Git.
+4. nbstripout strips outputs on commit, so during review after a clean run the agent writes the verified findings into markdown cells, where they survive in Git.
 
 ## Project layout
 

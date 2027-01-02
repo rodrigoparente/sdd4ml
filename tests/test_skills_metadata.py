@@ -98,16 +98,16 @@ def test_ml_playbook_structure() -> None:
             assert heading in card_text, f"{ref_name} missing uniform heading `{heading}`"
 
 
-def test_review_skill_runs_forked_readonly() -> None:
+def test_review_skill_is_post_run_triage_and_annotation() -> None:
     review_path = SKILLS_DIR / "review" / "SKILL.md"
     txt = review_path.read_text(encoding="utf-8")
     fm = _parse_frontmatter(txt)
-    assert fm.get("context") == "fork"
     assert fm.get("user-invocable") == "true"
-    assert "read-only" in fm.get("description", "").lower()
-    allowed = {t.strip() for t in fm.get("allowed-tools", "").split(",") if t.strip()}
-    assert {"Read", "Grep", "Glob", "Bash"}.issubset(allowed)
-    assert not ({"Edit", "Write", "NotebookEdit"} & allowed)
+    assert fm.get("context") is None
+    assert fm.get("allowed-tools") is None
+    assert "nb_summary.py" in txt
+    assert "05-evaluation-triage.md" in txt
+    assert "notebooks/py/" in txt
 
 
 def test_skill_frontmatter_envelope_and_trigger_descriptions() -> None:

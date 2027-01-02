@@ -26,7 +26,7 @@ Turn a chosen direction into a concise, verifiable agreement in `specs/<NN-name>
    - When a bug needs a spec (per `{{INSTRUCTIONS_FILE}}`), keep it ~1/3 page (`Repro` → root cause & fix → regression check).
    - Trace every `## Approach` step to an `H#` or `AC#` (stating method and observable output — table, figure, or artifact — without duplicating verification predicates). Let `## Checks` own the concrete pass/fail bar (`what must be true · where · how verified`: `pytest` on `src/` for code logic, lightweight real-data tripwires in notebooks, `user run` for visual/metric checks).
 
-4. **Self-check.** Confirm every `H#`/`AC#` is testable, every `## Approach` step traces to one, top risks and applicable `ml-playbook` blind spots are covered (or intentionally out of scope), no contradictions or `N/A` filler remain, and length matches the work. Note that `/review` is available on demand before approval for high-stakes specs.
+4. **Self-check.** Confirm every `H#`/`AC#` is testable, every `## Approach` step traces to one, top risks and applicable `ml-playbook` blind spots are covered (or intentionally out of scope), no contradictions or `N/A` filler remain, and length matches the work.
 
 ## Standards
 
